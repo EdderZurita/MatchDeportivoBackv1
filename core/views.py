@@ -14,10 +14,10 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Avg, Count, F, Q
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import exceptions, filters, generics, permissions, serializers, status, viewsets
+from rest_framework import exceptions, filters, generics, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -242,7 +242,7 @@ def _normalizar_texto(texto):
     return texto.replace('basket', 'basquet')
 
 
-def _calcular_afinidad_partido(act, deporte_user, comuna_user, val_nivel_user, escala_nivel):
+def _calcular_afinidad_partido(act, deporte_user, comuna_user, val_nivel_user, escala_nivel, rep_org=None):
     # 1. Deporte (35 pts) - Cruza 'Básquetbol' con 'BASKETBOL'
     dep_act = _normalizar_texto(act.deporte)
     dep_usr = _normalizar_texto(deporte_user)
@@ -268,11 +268,27 @@ def _calcular_afinidad_partido(act, deporte_user, comuna_user, val_nivel_user, e
     score_nivel = 25 if diferencia == 0 else (15 if diferencia == 1 else 5)
 
     # 4. Reputación Organizador (15 pts)
-    rep_org = getattr(act.organizador, 'reputacion_promedio', 5.0) or 5.0
+    if rep_org is None:
+        rep_org = getattr(act.organizador, 'reputacion_promedio', 5.0)
+    rep_org = rep_org or 5.0
     score_reputacion = (float(rep_org) / 5.0) * 15
 
     score_total = int(round(score_deporte + score_ubicacion + score_nivel + score_reputacion))
     return max(10, min(score_total, 100))
+
+
+# Máximo de partidos que devuelven "mis actividades" y "mis inscripciones" (los más recientes).
+LIMITE_MIS_LISTADOS = 200
+
+
+def con_cupos_calculados(queryset):
+    """Agrega a cada partido la cantidad de inscripciones CONFIRMADAS en la misma consulta.
+
+    `Actividad.cupos_disponibles` usa ese dato y evita una consulta por partido.
+    """
+    return queryset.annotate(
+        confirmados_anotados=Count('inscripciones', filter=Q(inscripciones__estado='CONFIRMADA'))
+    )
 
 
 class ActividadViewSet(viewsets.ModelViewSet):
@@ -293,6 +309,8 @@ class ActividadViewSet(viewsets.ModelViewSet):
         ).update(estado='FINALIZADA')
 
         queryset = Actividad.objects.all().select_related('organizador')
+        if self.action in ('list', 'retrieve'):
+            queryset = con_cupos_calculados(queryset)
         deporte = self.request.query_params.get('deporte')
         comuna = self.request.query_params.get('comuna')
         estado = self.request.query_params.get('estado')
@@ -494,10 +512,10 @@ class ActividadViewSet(viewsets.ModelViewSet):
 
         ahora = timezone.now()
         # 1. Filtro en BD sin 'cupos_disponibles' (solo campos reales)
-        candidatas = Actividad.objects.filter(
+        candidatas = con_cupos_calculados(Actividad.objects.filter(
             estado='ABIERTA',
             fecha_hora__gt=ahora,
-        ).exclude(organizador=usuario).select_related('organizador')
+        ).exclude(organizador=usuario).select_related('organizador'))
 
         # Excluir partidos donde ya está inscrito o en espera
         inscrito_ids = Inscripcion.objects.filter(
@@ -512,8 +530,8 @@ class ActividadViewSet(viewsets.ModelViewSet):
         if bloqueos:
             candidatas = candidatas.exclude(organizador_id__in=bloqueos)
 
-        # 2. Filtrar cupos disponibles en Python (usando la property del modelo)
-        candidatas_con_cupo = [act for act in candidatas if getattr(act, 'cupos_disponibles', 1) > 0]
+        # 2. Solo partidos con cupo libre, resuelto en la misma consulta
+        candidatas_con_cupo = list(candidatas.filter(confirmados_anotados__lt=F('cupos_totales')))
 
         # 3. Datos del usuario
         deporte_user = usuario.deporte_favorito
@@ -523,11 +541,21 @@ class ActividadViewSet(viewsets.ModelViewSet):
         escala_nivel = {'PRINCIPIANTE': 1, 'INTERMEDIO': 2, 'AVANZADO': 3}
         val_nivel_user = escala_nivel.get(str(nivel_user).strip().upper(), 2)
 
+        # Reputación de todos los organizadores en una sola consulta (en vez de una por partido)
+        promedios = dict(
+            Calificacion.objects.filter(
+                evaluado_id__in={act.organizador_id for act in candidatas_con_cupo}
+            ).order_by().values_list('evaluado_id').annotate(promedio=Avg('puntuacion'))
+        )
+
         # 4. Cálculo de afinidad
         partidos_puntuados = [
             {
                 'actividad': act,
-                'afinidad': _calcular_afinidad_partido(act, deporte_user, comuna_user, val_nivel_user, escala_nivel)
+                'afinidad': _calcular_afinidad_partido(
+                    act, deporte_user, comuna_user, val_nivel_user, escala_nivel,
+                    rep_org=round(promedios[act.organizador_id], 2) if act.organizador_id in promedios else 5.0,
+                )
             }
             for act in candidatas_con_cupo
         ]
@@ -544,7 +572,9 @@ class ActividadViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='mis-actividades', permission_classes=[permissions.IsAuthenticated])
     def mis_actividades(self, request):
-        propias = Actividad.objects.filter(organizador=request.user).order_by('-fecha_hora')
+        propias = con_cupos_calculados(
+            Actividad.objects.filter(organizador=request.user).select_related('organizador')
+        ).order_by('-fecha_hora')[:LIMITE_MIS_LISTADOS]
         serializer = self.get_serializer(propias, many=True)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
@@ -553,10 +583,20 @@ class ActividadViewSet(viewsets.ModelViewSet):
         inscripciones = Inscripcion.objects.filter(
             usuario=request.user,
             estado__in=['CONFIRMADA', 'PENDIENTE']
-        ).select_related('actividad', 'actividad__organizador').order_by('-actividad__fecha_hora')
+        ).select_related('actividad', 'actividad__organizador').order_by('-actividad__fecha_hora')[:LIMITE_MIS_LISTADOS]
+        inscripciones = list(inscripciones)
+
+        # Cupos de todos esos partidos en una sola consulta (en vez de una por partido)
+        confirmados = dict(
+            Inscripcion.objects.filter(
+                actividad_id__in=[i.actividad_id for i in inscripciones],
+                estado='CONFIRMADA',
+            ).values_list('actividad_id').annotate(total=Count('id'))
+        )
 
         data = []
         for insc in inscripciones:
+            insc.actividad.confirmados_anotados = confirmados.get(insc.actividad_id, 0)
             item = ActividadSerializer(insc.actividad).data
             item['mi_estado_inscripcion'] = insc.estado
             data.append(item)
@@ -831,10 +871,15 @@ class InscripcionViewSet(viewsets.ReadOnlyModelViewSet):
 # ==========================================
 # 4. RED SOCIAL Y AMISTADES (RF-6, RF-7, RF-22)
 # ==========================================
-class AmistadViewSet(viewsets.ModelViewSet):
+class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
     """
     Gestión de solicitudes de contacto entre deportistas (RF-6, RF-7).
     Regla Premium: usuarios gratuitos limitados a un máximo de 5 amigos confirmados.
+
+    Las rutas genéricas son SOLO LECTURA (list/retrieve). Crear, aceptar, rechazar o
+    eliminar una amistad pasa únicamente por las acciones personalizadas, que validan
+    el tope de 5 amigos y que quien responde sea el receptor. Antes, un POST/PATCH
+    genérico permitía saltarse esas reglas (p. ej. fijar estado=ACEPTADA).
     """
     serializer_class = AmistadSerializer
     permission_classes = [permissions.IsAuthenticated]
@@ -848,23 +893,6 @@ class AmistadViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         user = self.request.user
         return Amistad.objects.filter(Q(solicitante=user) | Q(receptor=user))
-
-    def perform_create(self, serializer):
-        user = self.request.user
-        if not getattr(user, 'es_premium', False) and self._total_amigos(user) >= 5:
-            registrar_log(
-                accion='LIMITE_AMIGOS_BLOQUEADO',
-                descripcion=f'{user.username} intentó agregar una amistad superando el tope de 5.',
-                modulo='AMISTADES',
-                nivel='WARNING',
-                usuario=user,
-                request=self.request
-            )
-            raise exceptions.PermissionDenied(
-                'Has alcanzado el límite de 5 amigos para el Plan Gratuito. '
-                'Pásate a MatchDeportivo Premium para conectar con amigos ilimitados.'
-            )
-        serializer.save(solicitante=user)
 
     @action(detail=False, methods=['get'], url_path='mis-amigos')
     def mis_amigos(self, request):
@@ -949,6 +977,10 @@ class AmistadViewSet(viewsets.ModelViewSet):
             'id': p.id,
             'solicitante_id': p.solicitante.id,
             'username': p.solicitante.username,
+            # Datos para decidir si aceptar: solo nivel y reputación, nada privado.
+            'nivel_habilidad': p.solicitante.nivel_habilidad,
+            'nivel_habilidad_display': p.solicitante.get_nivel_habilidad_display(),
+            'reputacion_promedio': p.solicitante.reputacion_promedio,
         } for p in pendientes]
 
         return Response(data, status=status.HTTP_200_OK)
