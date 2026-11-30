@@ -22,15 +22,15 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .firebase_service import enviar_notificacion_push
+from ..firebase_service import enviar_notificacion_push
 
 
 def push_al_confirmar(**kwargs):
     """Envía el push recién cuando la transacción se confirma, sin retener los
     bloqueos de la base mientras se espera a Firebase (y sin avisar de lo que se revierta)."""
     transaction.on_commit(lambda: enviar_notificacion_push(**kwargs))
-from .flow_service import FlowService
-from .models import (
+from ..flow_service import FlowService
+from ..models import (
     CUPOS_DEL_ORGANIZADOR,
     Actividad,
     Amistad,
@@ -47,7 +47,7 @@ from .models import (
     Usuario,
     ValoracionJugador,
 )
-from .serializers import (
+from ..serializers import (
     ActividadSerializer,
     AmistadSerializer,
     BloqueoSerializer,
@@ -62,7 +62,7 @@ from .serializers import (
     UsuarioSerializer,
     ValoracionJugadorSerializer,
 )
-from .utils import fin_del_periodo_pagado, registrar_log
+from ..utils import fin_del_periodo_pagado, registrar_log
 
 logger = logging.getLogger(__name__)
 
