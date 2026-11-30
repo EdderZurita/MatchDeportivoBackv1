@@ -937,6 +937,10 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             'id': p.id,
             'solicitante_id': p.solicitante.id,
             'username': p.solicitante.username,
+            # Datos para decidir si aceptar: solo nivel y reputación, nada privado.
+            'nivel_habilidad': p.solicitante.nivel_habilidad,
+            'nivel_habilidad_display': p.solicitante.get_nivel_habilidad_display(),
+            'reputacion_promedio': p.solicitante.reputacion_promedio,
         } for p in pendientes]
 
         return Response(data, status=status.HTTP_200_OK)

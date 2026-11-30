@@ -109,3 +109,30 @@ class AmistadesFlujoOficialTests(TestCase):
             Amistad.objects.create(solicitante=self.ana, receptor=otro, estado='ACEPTADA')
         r = self.client.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
         self.assertEqual(r.status_code, 403)
+
+
+class SolicitudesRecibidasConPerfilTests(TestCase):
+    """La bandeja de solicitudes muestra nivel y reputación, sin datos privados."""
+
+    def setUp(self):
+        self.ana = usuario('ana')
+        self.beto = usuario('beto', nivel_habilidad='AVANZADO', telefono='+56911111111')
+        self.client = APIClient()
+        self.client.force_authenticate(self.ana)
+        Amistad.objects.create(solicitante=self.beto, receptor=self.ana, estado='PENDIENTE')
+
+    def test_incluye_nivel_y_reputacion(self):
+        r = self.client.get('/api/amistades/solicitudes-recibidas/')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(len(r.data), 1)
+        fila = r.data[0]
+        self.assertEqual(fila['username'], 'beto')
+        self.assertEqual(fila['nivel_habilidad'], 'AVANZADO')
+        self.assertEqual(fila['nivel_habilidad_display'], 'Avanzado')
+        self.assertIn('reputacion_promedio', fila)
+
+    def test_no_expone_datos_privados(self):
+        fila = self.client.get('/api/amistades/solicitudes-recibidas/').data[0]
+        for campo in ('email', 'telefono', 'password', 'comuna', 'biografia'):
+            self.assertNotIn(campo, fila)
+
