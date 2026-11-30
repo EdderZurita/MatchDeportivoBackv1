@@ -26,7 +26,36 @@ class Usuario(AbstractUser):
     nivel_habilidad = models.CharField(max_length=20, choices=NIVEL_CHOICES, default='PRINCIPIANTE')
     biografia = models.TextField(max_length=400, blank=True, null=True)
     foto_perfil = models.URLField(blank=True, null=True)
-    
+
+    # Datos demográficos. Todos opcionales para no afectar a cuentas existentes.
+    GENERO_CHOICES = [
+        ('HOMBRE', 'Hombre'),
+        ('MUJER', 'Mujer'),
+        ('OTRO', 'Otro'),
+        ('NO_DECIR', 'Prefiero no decir'),
+    ]
+    # Dato sensible: opcional, privado por defecto y nunca se usa para filtrar.
+    ORIENTACION_CHOICES = [
+        ('HETERO', 'Heterosexual'),
+        ('GAY', 'Gay'),
+        ('LESBIANA', 'Lesbiana'),
+        ('BI', 'Bisexual'),
+        ('OTRA', 'Otra'),
+        ('NO_DECIR', 'Prefiero no decir'),
+    ]
+    fecha_nacimiento = models.DateField(blank=True, null=True)
+    genero = models.CharField(max_length=10, choices=GENERO_CHOICES, blank=True, null=True)
+    orientacion = models.CharField(max_length=10, choices=ORIENTACION_CHOICES, blank=True, null=True)
+    orientacion_visible = models.BooleanField(default=False)
+
+    @property
+    def edad(self):
+        if not self.fecha_nacimiento:
+            return None
+        hoy = timezone.localdate()
+        f = self.fecha_nacimiento
+        return hoy.year - f.year - ((hoy.month, hoy.day) < (f.month, f.day))
+
     # Estados de negocio y reputación
     es_premium = models.BooleanField(default=False)
     @property

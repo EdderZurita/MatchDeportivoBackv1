@@ -18,11 +18,29 @@ from .models import (
 )
 
 
+EDAD_MINIMA = 18
+
+
+def validar_fecha_nacimiento(valor):
+    if valor is None:
+        return valor
+    hoy = timezone.localdate()
+    if valor > hoy:
+        raise serializers.ValidationError('La fecha de nacimiento no puede ser futura.')
+    edad = hoy.year - valor.year - ((hoy.month, hoy.day) < (valor.month, valor.day))
+    if edad < EDAD_MINIMA:
+        raise serializers.ValidationError(f'Debes tener al menos {EDAD_MINIMA} años.')
+    if edad > 100:
+        raise serializers.ValidationError('Revisa la fecha de nacimiento.')
+    return valor
+
+
 # ==========================================
 # 1. USUARIOS Y AUTENTICACIÓN (RF-1, RF-3, RF-5)
 # ==========================================
 class UsuarioSerializer(serializers.ModelSerializer):
     reputacion_promedio = serializers.FloatField(read_only=True)
+    edad = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Usuario
@@ -38,6 +56,11 @@ class UsuarioSerializer(serializers.ModelSerializer):
             'nivel_habilidad',
             'biografia',
             'foto_perfil',
+            'fecha_nacimiento',
+            'edad',
+            'genero',
+            'orientacion',
+            'orientacion_visible',
             'es_premium',
             'reputacion_promedio',
             'is_staff',      
@@ -46,7 +69,17 @@ class UsuarioSerializer(serializers.ModelSerializer):
         read_only_fields = ('id', 'es_premium', 'reputacion_promedio', 'is_staff', 'is_superuser')
 
     # Campos privados: solo los ve el propio usuario o un administrador (hotfix C6).
-    CAMPOS_PRIVADOS = ('email', 'telefono', 'is_staff', 'is_superuser')
+    CAMPOS_PRIVADOS = ('email', 'telefono', 'is_staff', 'is_superuser', 'fecha_nacimiento')
+
+    def validate_fecha_nacimiento(self, valor):
+        return validar_fecha_nacimiento(valor)
+
+    def validate(self, attrs):
+        # Sin orientación no tiene sentido mostrarla.
+        if 'orientacion' in attrs and not attrs['orientacion']:
+            attrs['orientacion'] = None
+            attrs['orientacion_visible'] = False
+        return attrs
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -57,6 +90,12 @@ class UsuarioSerializer(serializers.ModelSerializer):
         if not (es_propio or es_admin):
             for campo in self.CAMPOS_PRIVADOS:
                 data.pop(campo, None)
+        # La orientación es un dato sensible: ni siquiera un administrador la ve.
+        # Los demás solo la ven si la persona decidió mostrarla.
+        if not es_propio:
+            if not instance.orientacion_visible:
+                data.pop('orientacion', None)
+            data.pop('orientacion_visible', None)
         return data
 
 
@@ -75,7 +114,12 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
             'comuna',
             'deporte_favorito',
             'nivel_habilidad',
+            'fecha_nacimiento',
+            'genero',
         )
+
+    def validate_fecha_nacimiento(self, valor):
+        return validar_fecha_nacimiento(valor)
 
     def create(self, validated_data):
         return Usuario.objects.create_user(
@@ -87,6 +131,8 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
             comuna=validated_data.get('comuna', ''),
             deporte_favorito=validated_data.get('deporte_favorito', ''),
             nivel_habilidad=validated_data.get('nivel_habilidad', 'PRINCIPIANTE'),
+            fecha_nacimiento=validated_data.get('fecha_nacimiento'),
+            genero=validated_data.get('genero'),
         )
 
 
