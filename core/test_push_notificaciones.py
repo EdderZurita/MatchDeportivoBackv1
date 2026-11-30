@@ -108,3 +108,42 @@ class PushAmistadTests(TestCase):
         c.post('/api/amistades/responder-solicitud/',
                {'solicitud_id': sol.id, 'accion': 'RECHAZAR'}, format='json')
         push.assert_not_called()
+
+
+class PushChatTests(TestCase):
+    def setUp(self):
+        self.org = usuario('org', es_premium=True)
+        self.a = usuario('ana')
+        self.b = usuario('beto')
+        self.fuera = usuario('fuera')
+        self.act = Actividad.objects.create(
+            organizador=self.org, titulo='Pichanga', deporte='FUTBOL', direccion='C',
+            comuna='S', latitud='-33.5', longitud='-70.6', cupos_totales=6,
+            fecha_hora=timezone.now() + timedelta(days=2),
+        )
+        Inscripcion.objects.create(actividad=self.act, usuario=self.a, estado='CONFIRMADA')
+        Inscripcion.objects.create(actividad=self.act, usuario=self.b, estado='CONFIRMADA')
+        Inscripcion.objects.create(actividad=self.act, usuario=self.fuera, estado='PENDIENTE')
+
+    @patch('core.views.enviar_notificacion_push')
+    def test_mensaje_de_actividad_avisa_a_los_demas_participantes(self, push):
+        c = APIClient()
+        c.force_authenticate(self.a)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post('/api/mensajes/', {'actividad': self.act.id, 'contenido': 'Llego en 5'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        avisados = {call.kwargs['usuario'].username for call in push.call_args_list}
+        self.assertEqual(avisados, {'org', 'beto'})  # no el autor, no el pendiente
+        self.assertEqual(set(tipos(push)), {'MENSAJE_ACTIVIDAD'})
+
+    @patch('core.views.enviar_notificacion_push')
+    def test_mensaje_privado_avisa_solo_al_receptor(self, push):
+        Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='ACEPTADA')
+        c = APIClient()
+        c.force_authenticate(self.a)
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post('/api/mensajes/', {'receptor': self.b.id, 'contenido': 'Hola'}, format='json')
+        self.assertEqual(r.status_code, 201, r.content)
+        self.assertEqual(push.call_count, 1)
+        self.assertEqual(push.call_args.kwargs['usuario'], self.b)
+        self.assertEqual(tipos(push), ['MENSAJE_PRIVADO'])

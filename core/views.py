@@ -1201,6 +1201,33 @@ class MensajeViewSet(viewsets.ModelViewSet):
         if hay_bloqueo:
             raise exceptions.PermissionDenied('No puedes enviar mensajes a este usuario.')
 
+    @staticmethod
+    def _avisar_mensaje(mensaje, autor):
+        """Push a quien debe enterarse del mensaje aunque tenga la app en segundo plano."""
+        texto = (mensaje.contenido or '')[:120]
+        if mensaje.actividad_id:
+            actividad = mensaje.actividad
+            destinatarios = {actividad.organizador_id}
+            destinatarios.update(
+                Inscripcion.objects.filter(actividad=actividad, estado='CONFIRMADA')
+                .values_list('usuario_id', flat=True)
+            )
+            destinatarios.discard(autor.id)
+            for usuario in Usuario.objects.filter(id__in=destinatarios):
+                push_al_confirmar(
+                    usuario=usuario,
+                    titulo=f"Chat: {actividad.titulo}",
+                    cuerpo=f"{autor.username}: {texto}",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'MENSAJE_ACTIVIDAD'}
+                )
+        elif mensaje.receptor_id:
+            push_al_confirmar(
+                usuario=mensaje.receptor,
+                titulo=f"Mensaje de {autor.username}",
+                cuerpo=texto,
+                data={'amigo_id': str(autor.id), 'tipo': 'MENSAJE_PRIVADO'}
+            )
+
     def perform_create(self, serializer):
         user = self.request.user
         self._validar_destino(
@@ -1219,6 +1246,8 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
         es_sospechoso = len(coincidencias) > 0
         mensaje = serializer.save(usuario=user, sospechoso=es_sospechoso)
+
+        self._avisar_mensaje(mensaje, user)
 
         if es_sospechoso:
             if mensaje.actividad:
