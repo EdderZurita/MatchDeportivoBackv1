@@ -26,6 +26,10 @@ def enviar_notificacion_push(usuario, titulo, cuerpo, data=None):
     """
     tokens = list(DispositivoFCM.objects.filter(usuario=usuario).values_list('token', flat=True))
     if not tokens:
+        logger.info(
+            "Push '%s' omitido: el usuario %s no tiene dispositivos registrados.",
+            titulo, getattr(usuario, 'pk', usuario),
+        )
         return
 
     # Mensaje Multicast
@@ -35,6 +39,7 @@ def enviar_notificacion_push(usuario, titulo, cuerpo, data=None):
             body=cuerpo,
         ),
         data={str(k): str(v) for k, v in (data or {}).items()},
+        android=messaging.AndroidConfig(priority='high'),
         tokens=tokens,
     )
 

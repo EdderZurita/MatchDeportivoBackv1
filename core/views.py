@@ -23,6 +23,12 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .firebase_service import enviar_notificacion_push
+
+
+def push_al_confirmar(**kwargs):
+    """Envía el push recién cuando la transacción se confirma, sin retener los
+    bloqueos de la base mientras se espera a Firebase (y sin avisar de lo que se revierta)."""
+    transaction.on_commit(lambda: enviar_notificacion_push(**kwargs))
 from .flow_service import FlowService
 from .models import (
     CUPOS_DEL_ORGANIZADOR,
@@ -668,6 +674,13 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     request=request
                 )
 
+                push_al_confirmar(
+                    usuario=actividad.organizador,
+                    titulo="Nueva solicitud para tu partido",
+                    cuerpo=f"{request.user.username} quiere unirse a '{actividad.titulo}'.",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'SOLICITUD_RECIBIDA'}
+                )
+
                 return Response(
                     {
                         'detail': 'Solicitud enviada con éxito. Esperando aprobación del organizador.',
@@ -734,6 +747,13 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     nivel='INFO',
                     usuario=request.user,
                     request=request
+                )
+
+                push_al_confirmar(
+                    usuario=actividad.organizador,
+                    titulo="Se liberó un cupo" if not es_tardia else "Cancelación de último minuto",
+                    cuerpo=f"{request.user.username} dejó el partido '{actividad.titulo}'.",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'PARTICIPANTE_ABANDONO'}
                 )
 
                 return Response(
@@ -956,6 +976,13 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
         Amistad.objects.create(solicitante=request.user, receptor=destinatario, estado='PENDIENTE')
 
+        push_al_confirmar(
+            usuario=destinatario,
+            titulo="Nueva solicitud de amistad",
+            cuerpo=f"{request.user.username} quiere ser tu amigo.",
+            data={'tipo': 'AMISTAD_SOLICITUD'}
+        )
+
         registrar_log(
             accion='SOLICITUD_AMISTAD_ENVIADA',
             descripcion=f'{request.user.username} envió solicitud de amistad a {destinatario.username}.',
@@ -1036,6 +1063,12 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                 nivel='SUCCESS',
                 usuario=request.user,
                 request=request
+            )
+            push_al_confirmar(
+                usuario=solicitud.solicitante,
+                titulo="¡Tienes un nuevo amigo!",
+                cuerpo=f"{request.user.username} aceptó tu solicitud de amistad.",
+                data={'tipo': 'AMISTAD_ACEPTADA'}
             )
             return Response({'detail': f'¡Ahora eres amigo de {solicitud.solicitante.username}!'}, status=status.HTTP_200_OK)
 
