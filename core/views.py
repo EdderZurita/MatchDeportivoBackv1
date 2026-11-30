@@ -23,8 +23,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .firebase_service import enviar_notificacion_push
+
+
+def push_al_confirmar(**kwargs):
+    """Envía el push recién cuando la transacción se confirma, sin retener los
+    bloqueos de la base mientras se espera a Firebase (y sin avisar de lo que se revierta)."""
+    transaction.on_commit(lambda: enviar_notificacion_push(**kwargs))
 from .flow_service import FlowService
 from .models import (
+    CUPOS_DEL_ORGANIZADOR,
     Actividad,
     Amistad,
     Bloqueo,
@@ -531,7 +538,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
             candidatas = candidatas.exclude(organizador_id__in=bloqueos)
 
         # 2. Solo partidos con cupo libre, resuelto en la misma consulta
-        candidatas_con_cupo = list(candidatas.filter(confirmados_anotados__lt=F('cupos_totales')))
+        candidatas_con_cupo = list(candidatas.filter(confirmados_anotados__lt=F('cupos_totales') - CUPOS_DEL_ORGANIZADOR))
 
         # 3. Datos del usuario
         deporte_user = usuario.deporte_favorito
@@ -667,6 +674,13 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     request=request
                 )
 
+                push_al_confirmar(
+                    usuario=actividad.organizador,
+                    titulo="Nueva solicitud para tu partido",
+                    cuerpo=f"{request.user.username} quiere unirse a '{actividad.titulo}'.",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'SOLICITUD_RECIBIDA'}
+                )
+
                 return Response(
                     {
                         'detail': 'Solicitud enviada con éxito. Esperando aprobación del organizador.',
@@ -733,6 +747,13 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     nivel='INFO',
                     usuario=request.user,
                     request=request
+                )
+
+                push_al_confirmar(
+                    usuario=actividad.organizador,
+                    titulo="Se liberó un cupo" if not es_tardia else "Cancelación de último minuto",
+                    cuerpo=f"{request.user.username} dejó el partido '{actividad.titulo}'.",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'PARTICIPANTE_ABANDONO'}
                 )
 
                 return Response(
@@ -955,6 +976,13 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
         Amistad.objects.create(solicitante=request.user, receptor=destinatario, estado='PENDIENTE')
 
+        push_al_confirmar(
+            usuario=destinatario,
+            titulo="Nueva solicitud de amistad",
+            cuerpo=f"{request.user.username} quiere ser tu amigo.",
+            data={'tipo': 'AMISTAD_SOLICITUD'}
+        )
+
         registrar_log(
             accion='SOLICITUD_AMISTAD_ENVIADA',
             descripcion=f'{request.user.username} envió solicitud de amistad a {destinatario.username}.',
@@ -1035,6 +1063,12 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
                 nivel='SUCCESS',
                 usuario=request.user,
                 request=request
+            )
+            push_al_confirmar(
+                usuario=solicitud.solicitante,
+                titulo="¡Tienes un nuevo amigo!",
+                cuerpo=f"{request.user.username} aceptó tu solicitud de amistad.",
+                data={'tipo': 'AMISTAD_ACEPTADA'}
             )
             return Response({'detail': f'¡Ahora eres amigo de {solicitud.solicitante.username}!'}, status=status.HTTP_200_OK)
 
@@ -1167,6 +1201,33 @@ class MensajeViewSet(viewsets.ModelViewSet):
         if hay_bloqueo:
             raise exceptions.PermissionDenied('No puedes enviar mensajes a este usuario.')
 
+    @staticmethod
+    def _avisar_mensaje(mensaje, autor):
+        """Push a quien debe enterarse del mensaje aunque tenga la app en segundo plano."""
+        texto = (mensaje.contenido or '')[:120]
+        if mensaje.actividad_id:
+            actividad = mensaje.actividad
+            destinatarios = {actividad.organizador_id}
+            destinatarios.update(
+                Inscripcion.objects.filter(actividad=actividad, estado='CONFIRMADA')
+                .values_list('usuario_id', flat=True)
+            )
+            destinatarios.discard(autor.id)
+            for usuario in Usuario.objects.filter(id__in=destinatarios):
+                push_al_confirmar(
+                    usuario=usuario,
+                    titulo=f"Chat: {actividad.titulo}",
+                    cuerpo=f"{autor.username}: {texto}",
+                    data={'actividad_id': str(actividad.id), 'tipo': 'MENSAJE_ACTIVIDAD'}
+                )
+        elif mensaje.receptor_id:
+            push_al_confirmar(
+                usuario=mensaje.receptor,
+                titulo=f"Mensaje de {autor.username}",
+                cuerpo=texto,
+                data={'amigo_id': str(autor.id), 'tipo': 'MENSAJE_PRIVADO'}
+            )
+
     def perform_create(self, serializer):
         user = self.request.user
         self._validar_destino(
@@ -1185,6 +1246,8 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
         es_sospechoso = len(coincidencias) > 0
         mensaje = serializer.save(usuario=user, sospechoso=es_sospechoso)
+
+        self._avisar_mensaje(mensaje, user)
 
         if es_sospechoso:
             if mensaje.actividad:
