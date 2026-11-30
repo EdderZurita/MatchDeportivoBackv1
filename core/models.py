@@ -97,8 +97,15 @@ class Actividad(models.Model):
 
     @property
     def cupos_disponibles(self):
-        """Calcula las vacantes libres descontando inscripciones confirmadas."""
-        confirmados = self.inscripciones.filter(estado='CONFIRMADA').count()
+        """Calcula las vacantes libres descontando inscripciones confirmadas.
+
+        Los listados traen el conteo ya calculado (`confirmados_anotados`, ver
+        `con_cupos_calculados` en views.py) para no hacer una consulta por partido.
+        Si el objeto no lo trae, se cuenta aquí como siempre.
+        """
+        confirmados = getattr(self, 'confirmados_anotados', None)
+        if confirmados is None:
+            confirmados = self.inscripciones.filter(estado='CONFIRMADA').count()
         return max(0, self.cupos_totales - confirmados)
 
 
