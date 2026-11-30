@@ -29,3 +29,7 @@ __pycache__/
 **/.flutter-plugins-dependencies
 **/android/.gradle/
 **/android/local.properties
+# pytest / cobertura
+.pytest_cache/
+.coverage
+htmlcov/
