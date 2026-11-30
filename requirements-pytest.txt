@@ -1,0 +1,11 @@
+# Herramientas OPCIONALES para correr los tests con pytest en local
+# (salida con el nombre de cada test, cobertura y ejecución en paralelo).
+# El CI sigue usando "manage.py test"; esto no lo afecta.
+#   pip install -r requirements.txt -r requirements-pytest.txt
+#   python -m pytest -v
+#   python -m pytest -n auto                 # en paralelo (más rápido)
+#   python -m pytest --cov=core --cov-report=term-missing
+pytest>=9,<10
+pytest-django>=4.9
+pytest-cov>=6
+pytest-xdist>=3.6
