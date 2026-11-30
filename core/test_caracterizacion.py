@@ -170,17 +170,19 @@ class ActividadesTests(TestCase):
         self.assertEqual(a.estado, 'FINALIZADA')
 
     def test_cupos_disponibles_descuenta_solo_confirmados(self):
+        # Cambio deliberado: el organizador ocupa 1 de los cupos totales (3 - organizador - 1 confirmado = 1).
         a = crear_actividad(self.org, cupos_totales=3)
         Inscripcion.objects.create(actividad=a, usuario=self.otro, estado='CONFIRMADA')
         Inscripcion.objects.create(actividad=a, usuario=crear_usuario('p'), estado='PENDIENTE')
-        self.assertEqual(a.cupos_disponibles, 2)
+        self.assertEqual(a.cupos_disponibles, 1)
 
 
 class InscripcionesTests(TestCase):
     def setUp(self):
         self.org = crear_usuario('org')
         self.user = crear_usuario('user')
-        self.act = crear_actividad(self.org, cupos_totales=1)
+        # 2 cupos en total: el organizador + 1 jugador (el organizador ocupa un cupo).
+        self.act = crear_actividad(self.org, cupos_totales=2)
         self.client = APIClient()
         self.client.force_authenticate(self.user)
 

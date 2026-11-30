@@ -41,6 +41,10 @@ class Usuario(AbstractUser):
 # ==========================================
 # 2. ENTIDAD ACTIVIDAD / PARTIDO (RF-8, RF-9, RF-12, RF-13, RF-15)
 # ==========================================
+# El organizador juega su propio partido: ocupa 1 de los `cupos_totales`.
+CUPOS_DEL_ORGANIZADOR = 1
+
+
 class Actividad(models.Model):
     DEPORTE_CHOICES = [
         ('FUTBOL', 'Fútbol / Pichanga'),
@@ -106,7 +110,7 @@ class Actividad(models.Model):
         confirmados = getattr(self, 'confirmados_anotados', None)
         if confirmados is None:
             confirmados = self.inscripciones.filter(estado='CONFIRMADA').count()
-        return max(0, self.cupos_totales - confirmados)
+        return max(0, self.cupos_totales - CUPOS_DEL_ORGANIZADOR - confirmados)
 
 
 # ==========================================

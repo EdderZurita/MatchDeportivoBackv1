@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from .firebase_service import enviar_notificacion_push
 from .flow_service import FlowService
 from .models import (
+    CUPOS_DEL_ORGANIZADOR,
     Actividad,
     Amistad,
     Bloqueo,
@@ -531,7 +532,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
             candidatas = candidatas.exclude(organizador_id__in=bloqueos)
 
         # 2. Solo partidos con cupo libre, resuelto en la misma consulta
-        candidatas_con_cupo = list(candidatas.filter(confirmados_anotados__lt=F('cupos_totales')))
+        candidatas_con_cupo = list(candidatas.filter(confirmados_anotados__lt=F('cupos_totales') - CUPOS_DEL_ORGANIZADOR))
 
         # 3. Datos del usuario
         deporte_user = usuario.deporte_favorito

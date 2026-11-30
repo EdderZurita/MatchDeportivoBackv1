@@ -2,6 +2,7 @@ from rest_framework import serializers
 from django.utils import timezone
 
 from .models import (
+    CUPOS_DEL_ORGANIZADOR,
     Usuario,
     Actividad,
     Inscripcion,
@@ -106,6 +107,22 @@ class ActividadSerializer(serializers.ModelSerializer):
     def validate_fecha_hora(self, value):
         if value < timezone.now():
             raise serializers.ValidationError("La fecha y hora del partido no puede ser en el pasado.")
+        return value
+
+    def validate_cupos_totales(self, value):
+        # El organizador ocupa uno de los cupos: hace falta al menos un lugar más.
+        minimo = CUPOS_DEL_ORGANIZADOR + 1
+        if value < minimo:
+            raise serializers.ValidationError(
+                f"El partido necesita al menos {minimo} cupos en total (contándote a ti como organizador)."
+            )
+        if self.instance is not None:
+            confirmados = self.instance.inscripciones.filter(estado='CONFIRMADA').count()
+            if value < confirmados + CUPOS_DEL_ORGANIZADOR:
+                raise serializers.ValidationError(
+                    "No puedes dejar menos cupos que los jugadores ya confirmados más tú como organizador "
+                    f"({confirmados + CUPOS_DEL_ORGANIZADOR})."
+                )
         return value
 
 

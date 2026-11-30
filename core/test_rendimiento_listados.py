@@ -67,19 +67,19 @@ class ListadosRendimientoTests(TestCase):
         self.assertEqual(len(self._items(r)), 12)
 
     def test_lista_general_cupos_disponibles_correctos(self):
-        self._partido(confirmados=2, cupos_totales=4, titulo='Con 2 libres')
-        self._partido(confirmados=3, cupos_totales=3, titulo='Lleno')
+        self._partido(confirmados=2, cupos_totales=4, titulo='Con 1 libre')
+        self._partido(confirmados=2, cupos_totales=3, titulo='Lleno')
         # una inscripción pendiente no ocupa cupo
         extra = self._partido(confirmados=0, cupos_totales=5, titulo='Solo pendiente')
         Inscripcion.objects.create(actividad=extra, usuario=self.jugadores[0], estado='PENDIENTE')
         _, r = self._consultas('/api/actividades/')
         por_titulo = {a['titulo']: a['cupos_disponibles'] for a in self._items(r)}
-        self.assertEqual(por_titulo, {'Con 2 libres': 2, 'Lleno': 0, 'Solo pendiente': 5})
+        self.assertEqual(por_titulo, {'Con 1 libre': 1, 'Lleno': 0, 'Solo pendiente': 4})
 
     def test_detalle_de_un_partido_sigue_dando_los_cupos(self):
         act = self._partido(confirmados=2, cupos_totales=6)
         _, r = self._consultas(f'/api/actividades/{act.id}/')
-        self.assertEqual(r.data['cupos_disponibles'], 4)
+        self.assertEqual(r.data['cupos_disponibles'], 3)  # 6 - organizador - 2 confirmados
 
     # ---------- /api/actividades/mis-actividades/ ----------
     def test_mis_actividades_no_crece_y_cupos_correctos(self):
@@ -92,7 +92,7 @@ class ListadosRendimientoTests(TestCase):
         self.assertEqual(pocas, muchas)
         items = self._items(r)
         self.assertEqual(len(items), 12)
-        self.assertTrue(all(a['cupos_disponibles'] == 2 for a in items))
+        self.assertTrue(all(a['cupos_disponibles'] == 1 for a in items))
         self.assertTrue(all(a['organizador_nombre'] == 'yo' for a in items))
 
     def test_mis_actividades_tiene_tope_y_devuelve_las_mas_recientes(self):
@@ -125,9 +125,9 @@ class ListadosRendimientoTests(TestCase):
         self.assertEqual(len(items), 11)
         estados = sorted(a['mi_estado_inscripcion'] for a in items)
         self.assertEqual(estados, ['CONFIRMADA'] * 7 + ['PENDIENTE'] * 4)
-        # 2 jugadores confirmados + yo si estoy CONFIRMADA
+        # organizador + 2 jugadores confirmados (+ yo si estoy CONFIRMADA)
         for a in items:
-            esperado = 5 - (3 if a['mi_estado_inscripcion'] == 'CONFIRMADA' else 2)
+            esperado = 5 - 1 - (3 if a['mi_estado_inscripcion'] == 'CONFIRMADA' else 2)
             self.assertEqual(a['cupos_disponibles'], esperado)
 
     def test_mis_inscripciones_tiene_tope(self):
@@ -145,13 +145,13 @@ class ListadosRendimientoTests(TestCase):
         pocas, _ = self._consultas('/api/actividades/recomendadas/')
         for _ in range(9):
             self._partido()
-        lleno = self._partido(confirmados=3, cupos_totales=3, titulo='Lleno')
+        lleno = self._partido(confirmados=2, cupos_totales=3, titulo='Lleno')
         muchas, r = self._consultas('/api/actividades/recomendadas/')
         self.assertEqual(pocas, muchas)
         items = self._items(r)
         self.assertEqual(len(items), 12)
         self.assertNotIn(lleno.id, [a['id'] for a in items])
-        self.assertTrue(all(a['cupos_disponibles'] == 2 for a in items))
+        self.assertTrue(all(a['cupos_disponibles'] == 1 for a in items))
         self.assertTrue(all('porcentaje_match' in a for a in items))
 
     def test_recomendadas_excluye_mis_partidos_y_en_los_que_ya_estoy(self):
