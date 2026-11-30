@@ -73,7 +73,8 @@ class PushAmistadTests(TestCase):
     def test_enviar_solicitud_avisa_al_receptor(self, push):
         c = APIClient()
         c.force_authenticate(self.a)
-        r = c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
         self.assertEqual(r.status_code, 201, r.content)
         self.assertEqual(push.call_count, 1)
         self.assertEqual(push.call_args.kwargs['usuario'], self.b)
@@ -83,8 +84,9 @@ class PushAmistadTests(TestCase):
     def test_solicitud_duplicada_no_avisa_dos_veces(self, push):
         c = APIClient()
         c.force_authenticate(self.a)
-        c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
-        r = c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
+            r = c.post('/api/amistades/enviar-solicitud/', {'username': 'beto'}, format='json')
         self.assertEqual(r.status_code, 400)
         self.assertEqual(push.call_count, 1)
 
@@ -93,8 +95,9 @@ class PushAmistadTests(TestCase):
         sol = Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='PENDIENTE')
         c = APIClient()
         c.force_authenticate(self.b)
-        r = c.post('/api/amistades/responder-solicitud/',
-                   {'solicitud_id': sol.id, 'accion': 'ACEPTAR'}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            r = c.post('/api/amistades/responder-solicitud/',
+                       {'solicitud_id': sol.id, 'accion': 'ACEPTAR'}, format='json')
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(push.call_count, 1)
         self.assertEqual(push.call_args.kwargs['usuario'], self.a)
@@ -105,8 +108,9 @@ class PushAmistadTests(TestCase):
         sol = Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='PENDIENTE')
         c = APIClient()
         c.force_authenticate(self.b)
-        c.post('/api/amistades/responder-solicitud/',
-               {'solicitud_id': sol.id, 'accion': 'RECHAZAR'}, format='json')
+        with self.captureOnCommitCallbacks(execute=True):
+            c.post('/api/amistades/responder-solicitud/',
+                   {'solicitud_id': sol.id, 'accion': 'RECHAZAR'}, format='json')
         push.assert_not_called()
 
 
