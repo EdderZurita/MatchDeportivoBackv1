@@ -1,6 +1,7 @@
 """Usuarios: búsqueda, perfil propio y suspensión de cuentas."""
 import logging
 
+from django.db.models import Q
 from rest_framework import filters, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -10,6 +11,7 @@ from ..cuenta import NoSePuedeEliminar
 from ..cuenta import eliminar_cuenta as eliminar_cuenta_usuario
 from ..models import (
     Actividad,
+    Amistad,
     DispositivoFCM,
     Inscripcion,
     Usuario,
@@ -37,6 +39,33 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter]
     search_fields = ['username', 'first_name', 'last_name', 'comuna', 'deporte_favorito']
+
+    def retrieve(self, request, *args, **kwargs):
+        """Perfil de una persona, con su relación de amistad con quien lo mira.
+
+        `estado_amistad` solo va en el detalle (en los listados costaría una consulta por fila):
+        YO, AMIGOS, ENVIADA (le pedí amistad), RECIBIDA (me la pidió) o NINGUNA.
+        """
+        instancia = self.get_object()
+        datos = dict(self.get_serializer(instancia).data)
+        datos['estado_amistad'] = self._estado_amistad(request.user, instancia)
+        return Response(datos)
+
+    @staticmethod
+    def _estado_amistad(mirando, otro):
+        if mirando.pk == otro.pk:
+            return 'YO'
+        relacion = Amistad.objects.filter(
+            Q(solicitante=mirando, receptor=otro) | Q(solicitante=otro, receptor=mirando)
+        ).first()
+        if relacion is None:
+            return 'NINGUNA'
+        if relacion.estado == 'ACEPTADA':
+            return 'AMIGOS'
+        if relacion.solicitante_id == mirando.pk:
+            # Una solicitud rechazada se sigue viendo como enviada: no se le avisa a quien la hizo.
+            return 'ENVIADA'
+        return 'RECIBIDA' if relacion.estado == 'PENDIENTE' else 'NINGUNA'
 
     @action(detail=False, methods=['get', 'patch', 'put'], permission_classes=[permissions.IsAuthenticated])
     def mi_perfil(self, request):
