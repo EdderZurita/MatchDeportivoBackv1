@@ -4,7 +4,10 @@ import logging
 from rest_framework import filters, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import UserRateThrottle
 
+from ..cuenta import NoSePuedeEliminar
+from ..cuenta import eliminar_cuenta as eliminar_cuenta_usuario
 from ..models import (
     Actividad,
     DispositivoFCM,
@@ -19,12 +22,17 @@ from ..utils import registrar_log
 logger = logging.getLogger(__name__)
 
 
+class EliminarCuentaThrottle(UserRateThrottle):
+    """Tope por usuario (tasa `eliminar_cuenta` en settings): frena adivinar la contraseña."""
+    scope = 'eliminar_cuenta'
+
+
 class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Búsqueda de usuarios (RF-5) y gestión del perfil deportivo propio (RF-3).
     """
     # Orden explícito: sin él la paginación puede repetir o saltar usuarios entre páginas.
-    queryset = Usuario.objects.all().order_by('id')
+    queryset = Usuario.objects.filter(eliminada_en__isnull=True).order_by('id')
     serializer_class = UsuarioSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter]
@@ -50,6 +58,31 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
             request=request
         )
         return Response(serializer.data)
+
+    @action(
+        detail=False, methods=['post'], url_path='eliminar-cuenta',
+        permission_classes=[permissions.IsAuthenticated],
+        throttle_classes=[EliminarCuentaThrottle],
+    )
+    def eliminar_cuenta(self, request):
+        """Elimina la cuenta de quien la pide (exigido por Google Play y la App Store).
+        Pide la contraseña para que un token robado no pueda borrar la cuenta."""
+        usuario = request.user
+        if not usuario.check_password(request.data.get('password') or ''):
+            registrar_log(
+                accion='CUENTA_ELIMINACION_CLAVE_INCORRECTA',
+                descripcion='Intento de eliminar la cuenta con contraseña incorrecta.',
+                modulo='USUARIOS',
+                nivel='WARNING',
+                usuario=usuario,
+                request=request,
+            )
+            return Response({'detail': 'La contraseña no es correcta.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            eliminar_cuenta_usuario(usuario, request)
+        except NoSePuedeEliminar as exc:
+            return Response({'detail': exc.mensaje}, status=exc.estado)
+        return Response({'detail': 'Tu cuenta fue eliminada.'}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'], url_path='registrar-fcm', permission_classes=[permissions.IsAuthenticated])
     def registrar_fcm(self, request):

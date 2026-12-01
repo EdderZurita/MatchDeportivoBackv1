@@ -110,6 +110,12 @@ class FlowService:
         return cls._enviar_peticion('subscription/cancel', params, metodo='POST')
 
     @classmethod
+    def eliminar_cliente(cls, customer_id: str) -> dict:
+        """Elimina el cliente en Flow. Flow lo rechaza si aún tiene suscripciones activas
+        o importes pendientes de pago."""
+        return cls._enviar_peticion('customer/delete', {'customerId': customer_id}, metodo='POST')
+
+    @classmethod
     def obtener_suscripcion(cls, subscription_id: str) -> dict:
         """Consulta el estado real de la suscripción en Flow (status, morose, period_end...)."""
         params = {'subscriptionId': subscription_id}
