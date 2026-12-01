@@ -5,6 +5,7 @@ from rest_framework import serializers
 from ..models import (
     Usuario,
 )
+from ..models.usuarios import PREFIJO_ELIMINADO
 
 EDAD_MINIMA = 18
 
@@ -102,6 +103,11 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
             'fecha_nacimiento',
             'genero',
         )
+
+    def validate_username(self, valor):
+        if valor.lower().startswith(PREFIJO_ELIMINADO):
+            raise serializers.ValidationError('Ese nombre de usuario no está disponible.')
+        return valor
 
     def validate_fecha_nacimiento(self, valor):
         return validar_fecha_nacimiento(valor)

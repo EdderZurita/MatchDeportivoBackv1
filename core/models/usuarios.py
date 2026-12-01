@@ -7,6 +7,9 @@ from django.contrib.auth.models import AbstractUser
 from django.db import models
 from django.utils import timezone
 
+# Prefijo del username de las cuentas eliminadas (anonimizadas). Ver core/cuenta.py.
+PREFIJO_ELIMINADO = 'eliminado_'
+
 
 # ==========================================
 # 1. ENTIDAD USUARIO (RF-1, RF-3, RF-19, RF-26)
@@ -57,6 +60,10 @@ class Usuario(AbstractUser):
 
     # Estados de negocio y reputación
     es_premium = models.BooleanField(default=False)
+
+    # Se completa cuando la persona elimina su cuenta: los datos personales se borran y la
+    # fila queda anonimizada para conservar el historial de partidos de los demás.
+    eliminada_en = models.DateTimeField(blank=True, null=True)
     @property
     def reputacion_promedio(self):
         promedio = self.calificaciones_recibidas.aggregate(models.Avg('puntuacion'))['puntuacion__avg']
