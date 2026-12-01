@@ -63,7 +63,7 @@ class SolicitarRecuperacionView(APIView):
             registro_codigo = CodigoRecuperacion.generar_codigo(usuario)
 
             api_key = os.getenv('BREVO_API_KEY')
-            remitente_email = os.getenv('EMAIL_HOST_USER', 'soporte.matchdeportivo@gmail.com')
+            remitente_email = os.getenv('EMAIL_HOST_USER')
 
             payload = {
                 "sender": {"name": "Match Deportivo", "email": remitente_email},
@@ -89,7 +89,8 @@ class SolicitarRecuperacionView(APIView):
                     },
                     method="POST"
                 )
-                with urllib.request.urlopen(req, timeout=10) as response:
+                # URL fija con https: no hay esquemas arbitrarios que validar.
+                with urllib.request.urlopen(req, timeout=10) as response:  # nosec B310
                     pass
 
                 registrar_log(

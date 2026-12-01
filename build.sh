@@ -2,6 +2,7 @@
 # Salir inmediatamente si ocurre un error
 set -o errexit
 
-pip install -r requirements.txt
+# Solo paquetes ya compilados: así la instalación no ejecuta scripts de ningún paquete.
+pip install --only-binary=:all: -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate

@@ -63,3 +63,14 @@ class AuditoriaTests(TestCase):
         with patch('core.utils.RegistroActividad.objects.create', side_effect=RuntimeError('bd caida')):
             with self.assertLogs('core.audit', level='ERROR'):
                 registrar_log('PRUEBA', 'no debe lanzar')  # no lanza excepcion
+
+
+class HealthSoloLecturaTests(TestCase):
+    """El healthcheck acepta GET y HEAD; cualquier otro método se rechaza."""
+
+    def test_health_get_y_head(self):
+        self.assertEqual(self.client.get('/health/').status_code, 200)
+        self.assertEqual(self.client.head('/health/').status_code, 200)
+
+    def test_health_rechaza_post(self):
+        self.assertEqual(self.client.post('/health/').status_code, 405)
