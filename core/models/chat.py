@@ -38,10 +38,14 @@ class Mensaje(models.Model):
     # Marca de auditoría de seguridad
     sospechoso = models.BooleanField(default=False)
 
+    # Solo tiene sentido en chats 1 a 1: False hasta que el receptor abre la conversación
+    leido = models.BooleanField(default=False)
+
     class Meta:
         verbose_name = "Mensaje"
         verbose_name_plural = "Mensajes"
         ordering = ['fecha_envio']
+        indexes = [models.Index(fields=['receptor', 'leido'], name='mensaje_receptor_leido_idx')]
 
     def __str__(self):
         if self.actividad:
