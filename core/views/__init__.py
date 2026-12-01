@@ -13,34 +13,6 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..firebase_service import enviar_notificacion_push
-
-# --- reexports de los módulos extraídos ---
-from .suscripciones import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
-    SuscripcionViewSet,
-    IniciarSuscripcionView,
-    RetornoRegistroTarjetaView,
-    EstadoSuscripcionView,
-    CancelarSuscripcionView,
-)
-from .calificaciones import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
-    ValoracionJugadorViewSet,
-    ResenaActividadViewSet,
-    CalificacionViewSet,
-)
-from .admin import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
-    AdminLogsListView,
-)
-from .auth import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
-    RegistroUsuarioView,
-    SolicitarRecuperacionView,
-    RestablecerPasswordView,
-)
-
-
-def push_al_confirmar(**kwargs):
-    """Envía el push recién cuando la transacción se confirma, sin retener los
-    bloqueos de la base mientras se espera a Firebase (y sin avisar de lo que se revierta)."""
-    transaction.on_commit(lambda: enviar_notificacion_push(**kwargs))
 from ..models import (
     CUPOS_DEL_ORGANIZADOR,
     Actividad,
@@ -63,6 +35,29 @@ from ..serializers import (
     UsuarioSerializer,
 )
 from ..utils import registrar_log
+
+# --- reexports de los módulos extraídos (urls.py y los tests siguen importando desde core.views) ---
+from ._comun import push_al_confirmar  # noqa: F401
+from .admin import (  # noqa: F401
+    AdminLogsListView,
+)
+from .auth import (  # noqa: F401
+    RegistroUsuarioView,
+    SolicitarRecuperacionView,
+    RestablecerPasswordView,
+)
+from .calificaciones import (  # noqa: F401
+    ValoracionJugadorViewSet,
+    ResenaActividadViewSet,
+    CalificacionViewSet,
+)
+from .suscripciones import (  # noqa: F401
+    SuscripcionViewSet,
+    IniciarSuscripcionView,
+    RetornoRegistroTarjetaView,
+    EstadoSuscripcionView,
+    CancelarSuscripcionView,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +210,7 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
 # ==========================================
 
 import unicodedata
+
 
 def _normalizar_texto(texto):
     """Convierte a minúsculas, quita tildes y homologa basquet/basket."""

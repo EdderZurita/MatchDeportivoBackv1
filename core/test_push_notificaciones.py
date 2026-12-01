@@ -35,7 +35,7 @@ class PushPartidosTests(TestCase):
         self.client = APIClient()
         self.client.force_authenticate(self.jug)
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_solicitar_unirse_avisa_al_organizador_una_vez(self, push):
         with self.captureOnCommitCallbacks(execute=True):
             r = self.client.post(f'/api/actividades/{self.act.id}/inscribirse/')
@@ -44,7 +44,7 @@ class PushPartidosTests(TestCase):
         self.assertEqual(push.call_args.kwargs['usuario'], self.org)
         self.assertEqual(tipos(push), ['SOLICITUD_RECIBIDA'])
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_solicitud_repetida_no_vuelve_a_avisar(self, push):
         with self.captureOnCommitCallbacks(execute=True):
             self.client.post(f'/api/actividades/{self.act.id}/inscribirse/')
@@ -53,7 +53,7 @@ class PushPartidosTests(TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(push.call_count, 1)
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_abandonar_avisa_al_organizador(self, push):
         Inscripcion.objects.create(actividad=self.act, usuario=self.jug, estado='CONFIRMADA')
         with self.captureOnCommitCallbacks(execute=True):
@@ -69,7 +69,7 @@ class PushAmistadTests(TestCase):
         self.a = usuario('ana')
         self.b = usuario('beto')
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_enviar_solicitud_avisa_al_receptor(self, push):
         c = APIClient()
         c.force_authenticate(self.a)
@@ -80,7 +80,7 @@ class PushAmistadTests(TestCase):
         self.assertEqual(push.call_args.kwargs['usuario'], self.b)
         self.assertEqual(tipos(push), ['AMISTAD_SOLICITUD'])
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_solicitud_duplicada_no_avisa_dos_veces(self, push):
         c = APIClient()
         c.force_authenticate(self.a)
@@ -90,7 +90,7 @@ class PushAmistadTests(TestCase):
         self.assertEqual(r.status_code, 400)
         self.assertEqual(push.call_count, 1)
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_aceptar_avisa_a_quien_envio_la_solicitud(self, push):
         sol = Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='PENDIENTE')
         c = APIClient()
@@ -129,7 +129,7 @@ class PushChatTests(TestCase):
         Inscripcion.objects.create(actividad=self.act, usuario=self.b, estado='CONFIRMADA')
         Inscripcion.objects.create(actividad=self.act, usuario=self.fuera, estado='PENDIENTE')
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_mensaje_de_actividad_avisa_a_los_demas_participantes(self, push):
         c = APIClient()
         c.force_authenticate(self.a)
@@ -140,7 +140,7 @@ class PushChatTests(TestCase):
         self.assertEqual(avisados, {'org', 'beto'})  # no el autor, no el pendiente
         self.assertEqual(set(tipos(push)), {'MENSAJE_ACTIVIDAD'})
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views._comun.enviar_notificacion_push')
     def test_mensaje_privado_avisa_solo_al_receptor(self, push):
         Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='ACEPTADA')
         c = APIClient()
