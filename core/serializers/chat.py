@@ -22,5 +22,6 @@ class MensajeSerializer(serializers.ModelSerializer):
             'contenido',
             'fecha_envio',
             'sospechoso',
+            'leido',
         ]
-        read_only_fields = ['id', 'usuario', 'fecha_envio', 'sospechoso']
+        read_only_fields = ['id', 'usuario', 'fecha_envio', 'sospechoso', 'leido']

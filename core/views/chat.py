@@ -2,8 +2,10 @@
 import logging
 import re
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from rest_framework import exceptions, permissions, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from ..models import (
     Actividad,
@@ -79,6 +81,35 @@ class MensajeViewSet(viewsets.ModelViewSet):
             )
 
         return qs.filter(Q(usuario=user) | Q(receptor=user))
+
+    def list(self, request, *args, **kwargs):
+        """Abrir un chat privado (amigo_id) deja como leídos los mensajes que esa persona te envió."""
+        respuesta = super().list(request, *args, **kwargs)
+        amigo_id = request.query_params.get('amigo_id')
+        if amigo_id and str(amigo_id).isdigit() and not request.query_params.get('actividad_id'):
+            Mensaje.objects.filter(
+                usuario_id=int(amigo_id), receptor=request.user, actividad__isnull=True, leido=False
+            ).update(leido=True)
+        return respuesta
+
+    @action(detail=False, methods=['get'], url_path='sin-leer')
+    def sin_leer(self, request):
+        """Mensajes privados sin leer: total y cuántos hay de cada amigo (sin bloqueados ni ex amigos)."""
+        user = request.user
+        amigos = set()
+        for solicitante, receptor in Amistad.objects.filter(
+            Q(solicitante=user) | Q(receptor=user), estado='ACEPTADA'
+        ).values_list('solicitante_id', 'receptor_id'):
+            amigos.add(receptor if solicitante == user.id else solicitante)
+        bloqueados = set(Bloqueo.objects.filter(bloqueador=user).values_list('bloqueado_id', flat=True))
+        bloqueados |= set(Bloqueo.objects.filter(bloqueado=user).values_list('bloqueador_id', flat=True))
+        filas = (
+            Mensaje.objects.filter(receptor=user, actividad__isnull=True, leido=False)
+            .filter(usuario_id__in=amigos - bloqueados)
+            .values('usuario_id').annotate(n=Count('id'))
+        )
+        por_amigo = {str(f['usuario_id']): f['n'] for f in filas}
+        return Response({'total': sum(por_amigo.values()), 'por_amigo': por_amigo})
 
     def perform_destroy(self, instance):
         if instance.usuario_id != self.request.user.id and not self.request.user.is_staff:
