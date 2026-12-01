@@ -11,7 +11,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from core.models import Calificacion, Inscripcion, RegistroActividad, Usuario
-from core.test_caracterizacion import crear_actividad, crear_usuario
+from core.tests.test_caracterizacion import crear_actividad, crear_usuario
 
 
 class CalificarJugadorTests(TestCase):
