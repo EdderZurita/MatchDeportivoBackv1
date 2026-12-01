@@ -17,18 +17,20 @@ from ..models import (
     Actividad,
     Bloqueo,
     Calificacion,
-    DispositivoFCM,
     Inscripcion,
-    Usuario,
 )
 from ..serializers import (
     ActividadSerializer,
-    InscripcionSerializer,
-    UsuarioSerializer,
 )
 from ..utils import registrar_log
 
 # --- reexports de los módulos extraídos (urls.py y los tests siguen importando desde core.views) ---
+from .inscripciones import (  # noqa: F401
+    InscripcionViewSet,
+)
+from .usuarios import (  # noqa: F401
+    UsuarioViewSet,
+)
 from ._comun import push_al_confirmar  # noqa: F401
 from .admin import (  # noqa: F401
     AdminLogsListView,
@@ -61,149 +63,6 @@ from .suscripciones import (  # noqa: F401
 )
 
 logger = logging.getLogger(__name__)
-
-
-class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Búsqueda de usuarios (RF-5) y gestión del perfil deportivo propio (RF-3).
-    """
-    # Orden explícito: sin él la paginación puede repetir o saltar usuarios entre páginas.
-    queryset = Usuario.objects.all().order_by('id')
-    serializer_class = UsuarioSerializer
-    permission_classes = [permissions.IsAuthenticated]
-    filter_backends = [filters.SearchFilter]
-    search_fields = ['username', 'first_name', 'last_name', 'comuna', 'deporte_favorito']
-
-    @action(detail=False, methods=['get', 'patch', 'put'], permission_classes=[permissions.IsAuthenticated])
-    def mi_perfil(self, request):
-        usuario = request.user
-        if request.method == 'GET':
-            serializer = self.get_serializer(usuario)
-            return Response(serializer.data)
-
-        serializer = self.get_serializer(usuario, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-
-        registrar_log(
-            accion='PERFIL_ACTUALIZADO',
-            descripcion=f'El usuario {usuario.username} actualizó sus datos de perfil deportivo.',
-            modulo='USUARIOS',
-            nivel='INFO',
-            usuario=usuario,
-            request=request
-        )
-        return Response(serializer.data)
-
-    @action(detail=False, methods=['post'], url_path='registrar-fcm', permission_classes=[permissions.IsAuthenticated])
-    def registrar_fcm(self, request):
-        token = request.data.get('token')
-        if not token:
-            return Response({'detail': 'Token FCM requerido.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        DispositivoFCM.objects.update_or_create(
-            token=token,
-            defaults={'usuario': request.user}
-        )
-        return Response({'detail': 'Token registrado exitosamente.'}, status=status.HTTP_200_OK)
-
-    # ==========================================
-    # RF-7: HISTORIAL DE PARTICIPACIÓN DEPORTIVA
-    # ==========================================
-    @action(detail=True, methods=['get'])
-    def historial(self, request, pk=None):
-        """RF-7: Retorna las actividades donde el usuario participó o fue organizador."""
-        usuario = self.get_object()
-
-        # 1. Partidos organizados por el usuario
-        organizados = Actividad.objects.filter(organizador=usuario).order_by('-fecha_hora')
-
-        # 2. Partidos donde se inscribió y confirmó asistencia
-        inscripciones = Inscripcion.objects.filter(
-            usuario=usuario,
-            estado='CONFIRMADA'
-        ).select_related('actividad').order_by('-actividad__fecha_hora')
-
-        historial = []
-        ids_vistos = set()
-
-        for act in organizados:
-            ids_vistos.add(act.id)
-            historial.append({
-                'id': act.id,
-                'titulo': act.titulo,
-                'deporte': act.get_deporte_display() if hasattr(act, 'get_deporte_display') else act.deporte,
-                'fecha_hora': act.fecha_hora.isoformat(),
-                'comuna': act.comuna,
-                'direccion': act.direccion,
-                'rol': 'ORGANIZADOR',
-                'estado': act.estado,
-            })
-
-        for insc in inscripciones:
-            act = insc.actividad
-            if act.id not in ids_vistos:
-                ids_vistos.add(act.id)
-                historial.append({
-                    'id': act.id,
-                    'titulo': act.titulo,
-                    'deporte': act.get_deporte_display() if hasattr(act, 'get_deporte_display') else act.deporte,
-                    'fecha_hora': act.fecha_hora.isoformat(),
-                    'comuna': act.comuna,
-                    'direccion': act.direccion,
-                    'rol': 'PARTICIPANTE',
-                    'estado': act.estado,
-                })
-
-        historial.sort(key=lambda x: x['fecha_hora'], reverse=True)
-        return Response(historial)
-
-    @action(detail=True, methods=['post'], url_path='cambiar-estado-cuenta', permission_classes=[permissions.IsAdminUser])
-    def cambiar_estado_cuenta(self, request, pk=None):
-        """RF-26: Permite a un administrador suspender o reactivar una cuenta."""
-        usuario = self.get_object()
-
-        if usuario == request.user:
-            return Response(
-                {'detail': 'No puedes suspender tu propia cuenta de administrador.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if usuario.is_superuser:
-            return Response(
-                {'detail': 'No está permitido suspender a un superusuario del sistema.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        motivo = request.data.get('motivo', '').strip()
-        if not motivo:
-            motivo = 'Decisión administrativa / Infracción a normas comunitarias.'
-
-        usuario.is_active = not usuario.is_active
-        usuario.save()
-
-        nuevo_estado_str = "ACTIVA" if usuario.is_active else "SUSPENDIDA"
-        accion_log = "USUARIO_REACTIVADO" if usuario.is_active else "USUARIO_SUSPENDIDO"
-        nivel_log = "INFO" if usuario.is_active else "WARNING"
-
-        registrar_log(
-            accion=accion_log,
-            descripcion=(
-                f"El administrador {request.user.username} cambió el estado de {usuario.username} "
-                f"a {nuevo_estado_str}. Motivo: '{motivo}'."
-            ),
-            modulo='SEGURIDAD',
-            nivel=nivel_log,
-            usuario=request.user,
-            request=request
-        )
-
-        return Response({
-            'detail': f'Cuenta de {usuario.username} {nuevo_estado_str.lower()} exitosamente.',
-            'usuario_id': usuario.id,
-            'username': usuario.username,
-            'is_active': usuario.is_active,
-        }, status=status.HTTP_200_OK)
 
 
 # ==========================================
@@ -846,23 +705,5 @@ class ActividadViewSet(viewsets.ModelViewSet):
                 )
         except Actividad.DoesNotExist:
             return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
-
-
-# ==========================================
-# 3. INSCRIPCIONES
-# ==========================================
-class InscripcionViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Consulta de las inscripciones del usuario autenticado o por actividad.
-    """
-    serializer_class = InscripcionSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        queryset = Inscripcion.objects.all().select_related('actividad', 'usuario')
-        actividad_id = self.request.query_params.get('actividad')
-        if actividad_id:
-            return queryset.filter(actividad_id=actividad_id)
-        return queryset.filter(usuario=self.request.user)
 
 
