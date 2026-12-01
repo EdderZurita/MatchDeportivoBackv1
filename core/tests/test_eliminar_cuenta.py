@@ -7,8 +7,8 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from .flow_service import FlowService
-from .models import (
+from ..flow_service import FlowService
+from ..models import (
     Actividad,
     Amistad,
     Bloqueo,
