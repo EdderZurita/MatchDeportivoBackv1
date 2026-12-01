@@ -17,8 +17,10 @@ Including another URLconf
 from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path, include
+from django.views.decorators.http import require_safe
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+@require_safe
 def health(request):
     """Healthcheck para Render/monitoreo: no toca la base de datos."""
     return JsonResponse({'status': 'ok'})

@@ -16,6 +16,7 @@ import sys
 from pathlib import Path
 from dotenv import load_dotenv
 from django.core.exceptions import ImproperlyConfigured
+from django.core.management.utils import get_random_secret_key
 import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -27,7 +28,9 @@ DEBUG = os.getenv('DEBUG', 'False').strip().lower() in ('1', 'true', 'yes')
 SECRET_KEY = os.getenv('SECRET_KEY')
 if not SECRET_KEY:
     if DEBUG:
-        SECRET_KEY = 'django-insecure-solo-para-desarrollo-local'
+        # Clave aleatoria en cada arranque: nunca queda una clave escrita en el código.
+        # En local se pierden las sesiones al reiniciar; para evitarlo, define SECRET_KEY en .env.
+        SECRET_KEY = get_random_secret_key()
     else:
         raise ImproperlyConfigured('Falta la variable de entorno SECRET_KEY.')
 
@@ -37,7 +40,8 @@ _render_host = os.getenv('RENDER_EXTERNAL_HOSTNAME')
 if _render_host:
     ALLOWED_HOSTS.append(_render_host)
 if DEBUG:
-    ALLOWED_HOSTS += ['localhost', '127.0.0.1', '[::1]', '10.0.2.2']
+    # 10.0.2.2 es la dirección con la que el emulador de Android ve tu PC, no un servidor real.
+    ALLOWED_HOSTS += ['localhost', '127.0.0.1', '[::1]', '10.0.2.2']  # NOSONAR
 
 # 1. Aplicaciones instaladas
 INSTALLED_APPS = [
