@@ -34,7 +34,7 @@ class RequestIdTests(TestCase):
         self.assertEqual(len(cm.output), 1)
         self.assertIn('GET /api/actividades/ -> 200', cm.output[0])
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_no_registra_query_string(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 2}
         with self.assertLogs('core.request', level='INFO') as cm:
