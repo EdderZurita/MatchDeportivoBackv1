@@ -98,7 +98,7 @@ class ListadosRendimientoTests(TestCase):
     def test_mis_actividades_tiene_tope_y_devuelve_las_mas_recientes(self):
         for _ in range(5):
             self._partido(organizador=self.yo)
-        with patch('core.views.LIMITE_MIS_LISTADOS', 3):
+        with patch('core.views.actividades.LIMITE_MIS_LISTADOS', 3):
             _, r = self._consultas('/api/actividades/mis-actividades/')
         items = self._items(r)
         self.assertEqual(len(items), 3)
@@ -134,7 +134,7 @@ class ListadosRendimientoTests(TestCase):
         for _ in range(4):
             act = self._partido()
             Inscripcion.objects.create(actividad=act, usuario=self.yo, estado='CONFIRMADA')
-        with patch('core.views.LIMITE_MIS_LISTADOS', 2):
+        with patch('core.views.actividades.LIMITE_MIS_LISTADOS', 2):
             _, r = self._consultas('/api/actividades/mis-inscripciones/')
         self.assertEqual(len(self._items(r)), 2)
 
