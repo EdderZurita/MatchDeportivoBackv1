@@ -1,93 +1,70 @@
-import json
 import logging
-import os
-from django.core.cache import cache
-from rest_framework.throttling import ScopedRateThrottle
 import re
 import time
 import unicodedata
-import urllib.request
 from datetime import timedelta
 import unicodedata
 
 from django.conf import settings
-from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
 from django.db import transaction
 from django.db.models import Avg, Count, F, Q
 from django.http import HttpResponse
 from django.utils import timezone
-from rest_framework import exceptions, filters, generics, mixins, permissions, serializers, status, viewsets
+from rest_framework import exceptions, filters, mixins, permissions, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .firebase_service import enviar_notificacion_push
+from ..firebase_service import enviar_notificacion_push
+
+# --- reexports de los módulos extraídos ---
+from .calificaciones import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
+    ValoracionJugadorViewSet,
+    ResenaActividadViewSet,
+    CalificacionViewSet,
+)
+from .admin import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
+    AdminLogsListView,
+)
+from .auth import (  # noqa: F401  (reexport: urls.py y los tests siguen igual)
+    RegistroUsuarioView,
+    SolicitarRecuperacionView,
+    RestablecerPasswordView,
+)
 
 
 def push_al_confirmar(**kwargs):
     """Envía el push recién cuando la transacción se confirma, sin retener los
     bloqueos de la base mientras se espera a Firebase (y sin avisar de lo que se revierta)."""
     transaction.on_commit(lambda: enviar_notificacion_push(**kwargs))
-from .flow_service import FlowService
-from .models import (
+from ..flow_service import FlowService
+from ..models import (
     CUPOS_DEL_ORGANIZADOR,
     Actividad,
     Amistad,
     Bloqueo,
     Calificacion,
-    CodigoRecuperacion,
     DispositivoFCM,
     Inscripcion,
     Mensaje,
-    RegistroActividad,
     Reporte,
-    ResenaActividad,
     Suscripcion,
     Usuario,
-    ValoracionJugador,
 )
-from .serializers import (
+from ..serializers import (
     ActividadSerializer,
     AmistadSerializer,
     BloqueoSerializer,
-    CalificacionSerializer,
     InscripcionSerializer,
     MensajeSerializer,
-    RegistroActividadSerializer,
-    RegistroUsuarioSerializer,
     ReporteSerializer,
-    ResenaActividadSerializer,
     SuscripcionSerializer,
     UsuarioSerializer,
-    ValoracionJugadorSerializer,
 )
-from .utils import fin_del_periodo_pagado, registrar_log
+from ..utils import fin_del_periodo_pagado, registrar_log
 
 logger = logging.getLogger(__name__)
-
-
-# ==========================================
-# 1. AUTENTICACIÓN Y USUARIOS (RF-1, RF-3, RF-5, RF-26)
-# ==========================================
-class RegistroUsuarioView(generics.CreateAPIView):
-    """
-    Endpoint público para el registro de nuevos usuarios (RF-1).
-    """
-    queryset = Usuario.objects.all()
-    serializer_class = RegistroUsuarioSerializer
-    permission_classes = [permissions.AllowAny]
-
-    def perform_create(self, serializer):
-        usuario = serializer.save()
-        registrar_log(
-            accion='USUARIO_REGISTRADO',
-            descripcion=f'Nueva cuenta creada para {usuario.username} ({usuario.email}).',
-            modulo='USUARIOS',
-            nivel='SUCCESS',
-            usuario=usuario,
-            request=self.request
-        )
 
 
 class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
@@ -1287,187 +1264,6 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
 
 # ==========================================
-# 6. REPUTACIÓN Y EVALUACIONES (RF-18, RF-19, RF-27)
-# ==========================================
-class ValoracionJugadorViewSet(viewsets.ModelViewSet):
-    """
-    Calificación entre participantes tras finalizar el encuentro (RF-18, RF-19).
-    """
-    serializer_class = ValoracionJugadorSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        return ValoracionJugador.objects.all().select_related('evaluador', 'evaluado', 'actividad')
-
-    def perform_create(self, serializer):
-        # La reputación es una propiedad calculada del modelo Usuario (se obtiene al
-        # consultar las calificaciones recibidas); no se guarda ni se asigna aquí.
-        valoracion = serializer.save(evaluador=self.request.user)
-
-        registrar_log(
-            accion='VALORACION_EMITIDA',
-            descripcion=f'{self.request.user.username} calificó a {valoracion.evaluado.username} con {valoracion.puntuacion} estrellas.',
-            modulo='USUARIOS',
-            nivel='INFO',
-            usuario=self.request.user,
-            request=self.request
-        )
-
-
-class ResenaActividadViewSet(viewsets.ModelViewSet):
-    """
-    RF-27: Evaluación general del encuentro, recinto y organización
-    tras finalizar la actividad, independiente de las notas a jugadores.
-    """
-    serializer_class = ResenaActividadSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        actividad_id = self.request.query_params.get('actividad')
-        if actividad_id:
-            return ResenaActividad.objects.filter(
-                actividad_id=actividad_id
-            ).select_related('usuario').order_by('-creado_en')
-        return ResenaActividad.objects.all().select_related('usuario').order_by('-creado_en')
-
-    def perform_create(self, serializer):
-        usuario = self.request.user
-        actividad = serializer.validated_data.get('actividad')
-
-        # 1. Validar que la actividad ya haya concluido
-        es_finalizada = actividad.fecha_hora <= timezone.now() or actividad.estado == 'FINALIZADA'
-        if not es_finalizada:
-            raise exceptions.ValidationError(
-                {'detail': 'Solo puedes evaluar la actividad una vez que el partido haya finalizado.'}
-            )
-
-        # 2. Validar que el usuario haya participado (organizador o confirmado)
-        es_organizador = (actividad.organizador == usuario)
-        es_participante = Inscripcion.objects.filter(
-            actividad=actividad,
-            usuario=usuario,
-            estado='CONFIRMADA'
-        ).exists()
-
-        if not (es_organizador or es_participante):
-            raise exceptions.PermissionDenied(
-                'Solo los jugadores que participaron en la convocatoria pueden dejar una reseña.'
-            )
-
-        # 3. Validar que no exista reseña previa del mismo usuario en este partido
-        if ResenaActividad.objects.filter(actividad=actividad, usuario=usuario).exists():
-            raise exceptions.ValidationError(
-                {'detail': 'Ya has enviado una reseña para esta actividad.'}
-            )
-
-        resena = serializer.save(usuario=usuario)
-
-        # 4. Auditoría RF-25
-        puntuacion = getattr(resena, 'puntuacion', getattr(resena, 'calificacion', 5))
-        registrar_log(
-            accion='RESENA_ACTIVIDAD_CREADA',
-            descripcion=f'{usuario.username} calificó el partido "{actividad.titulo}" con {puntuacion} estrellas.',
-            modulo='ACTIVIDADES',
-            nivel='INFO',
-            usuario=usuario,
-            request=self.request
-        )
-
-    @action(detail=False, methods=['get'], url_path=r'mi-resena/(?P<actividad_id>\d+)')
-    def mi_resena(self, request, actividad_id=None):
-        """Devuelve si el usuario en sesión ya emitió una opinión sobre este partido."""
-        resena = ResenaActividad.objects.filter(
-            actividad_id=actividad_id,
-            usuario=request.user
-        ).first()
-
-        if not resena:
-            return Response({'existe': False}, status=status.HTTP_200_OK)
-
-        return Response({
-            'existe': True,
-            'resena': self.get_serializer(resena).data
-        }, status=status.HTTP_200_OK)
-
-
-class CalificacionViewSet(viewsets.ModelViewSet):
-    """
-    RF-18, RF-19: Valoración post-partido entre compañeros confirmados.
-    """
-    serializer_class = CalificacionSerializer
-    permission_classes = [permissions.IsAuthenticated]
-
-    def get_queryset(self):
-        return Calificacion.objects.filter(evaluador=self.request.user)
-
-    def perform_create(self, serializer):
-        actividad = serializer.validated_data['actividad']
-        evaluado = serializer.validated_data['evaluado']
-        evaluador = self.request.user
-
-        if evaluador == evaluado:
-            raise exceptions.ValidationError({'detail': 'No puedes calificarte a ti mismo.'})
-
-        es_pasada = actividad.fecha_hora <= timezone.now() or actividad.estado == 'FINALIZADA'
-        if not es_pasada:
-            raise exceptions.ValidationError({'detail': 'Solo puedes calificar cuando el partido haya finalizado.'})
-
-        # Prevenir IntegrityError: validar si ya calificó previamente a este compañero en este partido
-        if Calificacion.objects.filter(actividad=actividad, evaluador=evaluador, evaluado=evaluado).exists():
-            raise exceptions.ValidationError({'detail': 'Ya calificaste a este jugador en este partido.'})
-
-        participantes_ids = set(
-            Inscripcion.objects.filter(actividad=actividad, estado='CONFIRMADA')
-            .values_list('usuario_id', flat=True)
-        )
-        participantes_ids.add(actividad.organizador_id)
-
-        if evaluador.id not in participantes_ids:
-            raise exceptions.PermissionDenied('No participaste en este partido.')
-        if evaluado.id not in participantes_ids:
-            raise exceptions.ValidationError({'detail': 'El usuario a calificar no participó en este partido.'})
-
-        calificacion = serializer.save(evaluador=evaluador)
-
-        # RF-19: la reputación del evaluado es una propiedad calculada del modelo
-        # Usuario (promedio de calificaciones_recibidas); se actualiza sola al guardar
-        # la calificación, sin asignarla.
-
-        # Registro de auditoría (RF-25)
-        registrar_log(
-            accion='COMPANERO_CALIFICADO',
-            descripcion=f'{evaluador.username} calificó a {evaluado.username} con {calificacion.puntuacion} estrellas en "{actividad.titulo}".',
-            modulo='USUARIOS',
-            nivel='INFO',
-            usuario=evaluador,
-            request=self.request
-        )
-
-    @action(detail=False, methods=['get'], url_path=r'pendientes/(?P<actividad_id>\d+)')
-    def pendientes_por_partido(self, request, actividad_id=None):
-        try:
-            actividad = Actividad.objects.get(pk=actividad_id)
-        except Actividad.DoesNotExist:
-            return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
-
-        ids = list(
-            Inscripcion.objects.filter(actividad=actividad, estado='CONFIRMADA')
-            .values_list('usuario_id', flat=True)
-        )
-        ids.append(actividad.organizador_id)
-
-        ya_calificados = Calificacion.objects.filter(
-            actividad=actividad, evaluador=request.user
-        ).values_list('evaluado_id', flat=True)
-
-        User = get_user_model()
-        pendientes = User.objects.filter(id__in=ids).exclude(id=request.user.id).exclude(id__in=ya_calificados)
-
-        data = [{'id': u.id, 'username': u.username} for u in pendientes]
-        return Response(data, status=status.HTTP_200_OK)
-
-
-# ==========================================
 # 7. MODERACIÓN, REPORTES Y BLOQUEOS (RF-20, RF-21)
 # ==========================================
 class ReporteViewSet(viewsets.ModelViewSet):
@@ -1912,195 +1708,3 @@ class CancelarSuscripcionView(APIView):
             'premium_hasta': premium_hasta,
         }, status=status.HTTP_200_OK)
 
-
-# ==========================================
-# 9. RECUPERACIÓN DE CONTRASEÑA (CÓDIGO OTP)
-# ==========================================
-class SolicitarRecuperacionView(APIView):
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'otp_solicitar'
-
-    def post(self, request):
-        email = request.data.get('email', '').strip().lower()
-        if not email:
-            return Response({'detail': 'Debes ingresar un correo electrónico.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        usuario = Usuario.objects.filter(email__iexact=email).first()
-        if usuario:
-            registro_codigo = CodigoRecuperacion.generar_codigo(usuario)
-
-            api_key = os.getenv('BREVO_API_KEY')
-            remitente_email = os.getenv('EMAIL_HOST_USER', 'soporte.matchdeportivo@gmail.com')
-
-            payload = {
-                "sender": {"name": "Match Deportivo", "email": remitente_email},
-                "to": [{"email": usuario.email, "name": usuario.username}],
-                "subject": "Código de recuperación - Match Deportivo",
-                "htmlContent": (
-                    f"<h3>Hola {usuario.username},</h3>"
-                    f"<p>Tu código para restablecer tu contraseña en Match Deportivo es:</p>"
-                    f"<h2 style='color: #2E7D32; letter-spacing: 4px;'>{registro_codigo.codigo}</h2>"
-                    f"<p>Este código es válido durante los próximos 15 minutos.</p>"
-                    f"<p>Si no solicitaste este cambio, puedes ignorar este mensaje.</p>"
-                )
-            }
-
-            try:
-                req = urllib.request.Request(
-                    "https://api.brevo.com/v3/smtp/email",
-                    data=json.dumps(payload).encode('utf-8'),
-                    headers={
-                        "accept": "application/json",
-                        "api-key": api_key,
-                        "content-type": "application/json"
-                    },
-                    method="POST"
-                )
-                with urllib.request.urlopen(req, timeout=10) as response:
-                    pass
-
-                registrar_log(
-                    accion='SOLICITUD_CODIGO_RECUPERACION',
-                    descripcion=f'Código de recuperación OTP generado y enviado a {usuario.email}.',
-                    modulo='USUARIOS',
-                    nivel='INFO',
-                    usuario=usuario,
-                    request=request
-                )
-            except Exception as e:
-                logger.exception("Error al enviar correo por Brevo API")
-
-        return Response({
-            'detail': 'Si el correo está registrado en el sistema, recibirás un código de 6 dígitos en tu bandeja de entrada.'
-        }, status=status.HTTP_200_OK)
-
-
-class RestablecerPasswordView(APIView):
-    permission_classes = [permissions.AllowAny]
-    throttle_classes = [ScopedRateThrottle]
-    throttle_scope = 'otp_restablecer'
-
-    MAX_INTENTOS = 5
-    VENTANA_SEGUNDOS = 15 * 60
-
-    def post(self, request):
-        email = request.data.get('email', '').strip().lower()
-        codigo = request.data.get('codigo', '').strip()
-        nueva_password = request.data.get('nueva_password', '')
-
-        if not email or not codigo or not nueva_password:
-            return Response({'detail': 'Todos los campos son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        if len(nueva_password) < 8:
-            return Response({'detail': 'La nueva contraseña debe tener al menos 8 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        usuario = Usuario.objects.filter(email__iexact=email).first()
-        if not usuario:
-            return Response({'detail': 'Código o correo inválido.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        clave_intentos = f'otp_intentos:{usuario.pk}'
-        if cache.get(clave_intentos, 0) >= self.MAX_INTENTOS:
-            return Response({'detail': 'Demasiados intentos. Solicita un nuevo código.'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-
-        registro_codigo = CodigoRecuperacion.objects.filter(usuario=usuario, codigo=codigo).first()
-        if not registro_codigo or not registro_codigo.es_valido():
-            cache.set(clave_intentos, cache.get(clave_intentos, 0) + 1, self.VENTANA_SEGUNDOS)
-            return Response({'detail': 'El código es inválido o ha expirado.'}, status=status.HTTP_400_BAD_REQUEST)
-
-        cache.delete(clave_intentos)
-
-        usuario.set_password(nueva_password)
-        usuario.save()
-
-        registro_codigo.usado = True
-        registro_codigo.save()
-
-        registrar_log(
-            accion='PASSWORD_RESTABLECIDO',
-            descripcion=f'El usuario {usuario.username} restableció exitosamente su contraseña con código OTP.',
-            modulo='USUARIOS',
-            nivel='SUCCESS',
-            usuario=usuario,
-            request=request
-        )
-
-        return Response({'detail': '¡Contraseña restablecida con éxito! Ya puedes iniciar sesión.'}, status=status.HTTP_200_OK)
-
-
-# ==========================================
-# 10. AUDITORÍA DEL SISTEMA (RF-25)
-# ==========================================
-class AdminLogsListView(generics.ListAPIView):
-    """RF-25: Permite únicamente al staff consultar los logs del sistema."""
-    serializer_class = RegistroActividadSerializer
-    permission_classes = [permissions.IsAdminUser]
-
-    def get_queryset(self):
-        queryset = RegistroActividad.objects.all().select_related('usuario')
-        modulo = self.request.query_params.get('modulo')
-        nivel = self.request.query_params.get('nivel')
-
-        if modulo:
-            queryset = queryset.filter(modulo=modulo.upper())
-        if nivel:
-            queryset = queryset.filter(nivel=nivel.upper())
-
-        return queryset[:200]
-
-
-    # ==========================================
-    # RF-26: SUSPENSIÓN Y REACTIVACIÓN DE CUENTAS
-    # ==========================================
-    @action(detail=True, methods=['post'], url_path='cambiar-estado-cuenta', permission_classes=[permissions.IsAdminUser])
-    def cambiar_estado_cuenta(self, request, pk=None):
-        """
-        RF-26: Permite a un administrador suspender (is_active=False) 
-        o reactivar (is_active=True) a un usuario, registrando la auditoría (RF-25).
-        """
-        usuario = self.get_object()
-
-        # 1. Reglas de protección de administradores
-        if usuario == request.user:
-            return Response(
-                {'detail': 'No puedes suspender tu propia cuenta de administrador.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        if usuario.is_superuser:
-            return Response(
-                {'detail': 'No está permitido suspender a un superusuario del sistema.'},
-                status=status.HTTP_400_BAD_REQUEST
-            )
-
-        # 2. Alternar estado y capturar motivo
-        motivo = request.data.get('motivo', '').strip()
-        if not motivo:
-            motivo = 'Decisión administrativa / Infracción a normas comunitarias.'
-
-        usuario.is_active = not usuario.is_active
-        usuario.save()
-
-        nuevo_estado_str = "ACTIVA" if usuario.is_active else "SUSPENDIDA"
-        accion_log = "USUARIO_REACTIVADO" if usuario.is_active else "USUARIO_SUSPENDIDO"
-        nivel_log = "INFO" if usuario.is_active else "WARNING"
-
-        # 3. Disparar auditoría RF-25
-        registrar_log(
-            accion=accion_log,
-            descripcion=(
-                f"El administrador {request.user.username} cambió el estado de {usuario.username} "
-                f"a {nuevo_estado_str}. Motivo: '{motivo}'."
-            ),
-            modulo='SEGURIDAD',
-            nivel=nivel_log,
-            usuario=request.user,
-            request=request
-        )
-
-        return Response({
-            'detail': f'Cuenta de {usuario.username} {nuevo_estado_str.lower()} exitosamente.',
-            'usuario_id': usuario.id,
-            'username': usuario.username,
-            'is_active': usuario.is_active,
-        }, status=status.HTTP_200_OK)

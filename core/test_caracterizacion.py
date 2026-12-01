@@ -245,7 +245,7 @@ class InscripcionesTests(TestCase):
         self.assertEqual(Inscripcion.objects.get().estado, 'PENDIENTE')
 
 
-@patch('core.views.urllib.request.urlopen')
+@patch('core.views.auth.urllib.request.urlopen')
 class RecuperacionPasswordTests(TestCase):
     """OTP por correo (Brevo mockeado)."""
 
