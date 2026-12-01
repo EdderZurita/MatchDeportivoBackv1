@@ -59,7 +59,7 @@ class PremiumGratisCerradoTests(TestCase):
         self.assertFalse(self.user.es_premium)
 
 
-@patch('core.views.time.sleep', lambda s: None)
+@patch('core.views.suscripciones.time.sleep', lambda s: None)
 class RetornoFlowTests(TestCase):
     """C2: el retorno de Flow solo activa la suscripcion que corresponde a SU token."""
 
@@ -73,7 +73,7 @@ class RetornoFlowTests(TestCase):
             flow_token='TOKEN_VICTIMA', flow_customer_id='cus_victima')
         self.client = APIClient()
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_token_desconocido_no_activa_a_nadie(self, flow):
         """Antes se activaba 'la ultima PENDIENTE' de cualquier usuario."""
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_otro'}
@@ -86,12 +86,12 @@ class RetornoFlowTests(TestCase):
         self.assertEqual(self.sub_victima.estado, 'PENDIENTE')
         flow.crear_suscripcion.assert_not_called()
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_sin_token_responde_400(self, flow):
         r = self.client.get(self.URL)
         self.assertEqual(r.status_code, 400)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_pago_valido_activa_premium(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_victima'}
         flow.crear_suscripcion.return_value = {'subscriptionId': 'sub_real'}
@@ -104,7 +104,7 @@ class RetornoFlowTests(TestCase):
         self.assertEqual(self.sub_victima.flow_subscription_id, 'sub_real')
         self.assertIsNotNone(self.sub_victima.fecha_vencimiento)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_si_flow_no_crea_suscripcion_no_se_activa(self, flow):
         """Antes se inventaba 'sub_<id>' y se activaba igual."""
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_victima'}
@@ -116,7 +116,7 @@ class RetornoFlowTests(TestCase):
         self.assertFalse(self.victima.es_premium)
         self.assertNotEqual(self.sub_victima.estado, 'ACTIVA')
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_si_flow_lanza_excepcion_no_se_activa(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_victima'}
         flow.crear_suscripcion.side_effect = RuntimeError('timeout')
@@ -125,7 +125,7 @@ class RetornoFlowTests(TestCase):
         self.victima.refresh_from_db()
         self.assertFalse(self.victima.es_premium)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_tarjeta_rechazada_no_activa(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 2, 'customerId': 'cus_victima'}
         r = self.client.get(self.URL, {'token': 'TOKEN_VICTIMA'})
@@ -134,7 +134,7 @@ class RetornoFlowTests(TestCase):
         self.assertFalse(self.victima.es_premium)
         flow.crear_suscripcion.assert_not_called()
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_customer_id_distinto_se_rechaza(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_ajeno'}
         r = self.client.get(self.URL, {'token': 'TOKEN_VICTIMA'})
@@ -143,7 +143,7 @@ class RetornoFlowTests(TestCase):
         self.assertFalse(self.victima.es_premium)
         flow.crear_suscripcion.assert_not_called()
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_retorno_repetido_es_idempotente(self, flow):
         flow.consultar_registro_tarjeta.return_value = {'status': 1, 'customerId': 'cus_victima'}
         flow.crear_suscripcion.return_value = {'subscriptionId': 'sub_real'}
@@ -152,7 +152,7 @@ class RetornoFlowTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(flow.crear_suscripcion.call_count, 1)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_retorno_fallido_no_degrada_suscripcion_activa(self, flow):
         self.sub_victima.estado = 'ACTIVA'
         self.sub_victima.save()

@@ -28,7 +28,7 @@ class CancelarPremiumTests(TestCase):
     def setUp(self):
         self.client = APIClient()
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_cancelar_mantiene_premium_hasta_el_fin_del_periodo(self, flow):
         u, sub = premium_con_sub('ana', dias_desde_inicio=5)
         self.client.force_authenticate(u)
@@ -41,7 +41,7 @@ class CancelarPremiumTests(TestCase):
         self.assertAlmostEqual((sub.fecha_vencimiento - timezone.now()).days, 24, delta=1)
         flow.cancelar_suscripcion.assert_called_once_with('sub_ana', al_final_del_periodo=True)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_periodo_ya_renovado_usa_el_ciclo_vigente(self, flow):
         """A los 45 días Flow ya cobró el 2.º mes: Premium debe durar hasta el día 60, no cortarse."""
         u, sub = premium_con_sub('beto', dias_desde_inicio=45)
@@ -53,14 +53,14 @@ class CancelarPremiumTests(TestCase):
         u.refresh_from_db()
         self.assertTrue(u.es_premium)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_no_se_puede_cancelar_dos_veces(self, flow):
         u, sub = premium_con_sub('cami')
         self.client.force_authenticate(u)
         self.client.post(self.URL)
         self.assertEqual(self.client.post(self.URL).status_code, 400)
 
-    @patch('core.views.FlowService')
+    @patch('core.views.suscripciones.FlowService')
     def test_no_puede_volver_a_suscribirse_mientras_dure_el_periodo(self, flow):
         u, sub = premium_con_sub('dani')
         self.client.force_authenticate(u)
