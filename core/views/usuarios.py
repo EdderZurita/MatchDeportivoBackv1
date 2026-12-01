@@ -32,8 +32,8 @@ class EliminarCuentaThrottle(UserRateThrottle):
 
 
 class CambiarPasswordThrottle(UserRateThrottle):
-    """Tope por usuario (tasa `cambiar_password` en settings): frena adivinar la contraseña actual."""
-    scope = 'cambiar_password'
+    """Tope por usuario (tasa `cambiar_clave` en settings): frena adivinar la contraseña actual."""
+    scope = 'cambiar_clave'
 
 
 class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):

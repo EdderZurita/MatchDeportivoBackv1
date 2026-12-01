@@ -113,7 +113,7 @@ REST_FRAMEWORK = {
         'otp_solicitar': '5/hour',
         'otp_restablecer': '10/hour',
         'eliminar_cuenta': '5/hour',
-        'cambiar_password': '10/hour',
+        'cambiar_clave': '10/hour',
     },
 }
 
