@@ -94,7 +94,8 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
     """
     Búsqueda de usuarios (RF-5) y gestión del perfil deportivo propio (RF-3).
     """
-    queryset = Usuario.objects.all()
+    # Orden explícito: sin él la paginación puede repetir o saltar usuarios entre páginas.
+    queryset = Usuario.objects.all().order_by('id')
     serializer_class = UsuarioSerializer
     permission_classes = [permissions.IsAuthenticated]
     filter_backends = [filters.SearchFilter]
@@ -339,7 +340,9 @@ class ActividadViewSet(viewsets.ModelViewSet):
             else:
                 queryset = queryset.filter(organizador__username__iexact=organizador_limpio)
 
-        return queryset
+        # El annotate con Count agrupa y Django ignora Meta.ordering: se fija el orden aquí.
+        # Mismo orden de siempre (más reciente primero) más desempate por id.
+        return queryset.order_by('-fecha_hora', 'id')
 
     def perform_create(self, serializer):
         """
@@ -913,7 +916,7 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
     def get_queryset(self):
         user = self.request.user
-        return Amistad.objects.filter(Q(solicitante=user) | Q(receptor=user))
+        return Amistad.objects.filter(Q(solicitante=user) | Q(receptor=user)).order_by('id')
 
     @action(detail=False, methods=['get'], url_path='mis-amigos')
     def mis_amigos(self, request):
