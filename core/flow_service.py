@@ -1,6 +1,8 @@
-import hmac
 import hashlib
+import hmac
 import logging
+import secrets
+
 import requests
 from django.conf import settings
 
@@ -56,10 +58,14 @@ class FlowService:
         email = usuario.email.strip() if usuario.email else f"user_{usuario.id}@matchdeportivo.cl"
         nombre = usuario.get_full_name().strip() if usuario.get_full_name() else usuario.username
 
+        # externalId único por alta: Flow rechaza repetirlo y su API no permite buscar un
+        # cliente por externalId. Si perdiéramos el customerId guardado (reinicio de datos,
+        # limpieza manual), un externalId fijo dejaría al usuario sin poder suscribirse nunca.
+        # Todo lo demás (tarjeta, suscripción) usa el customerId, no el externalId.
         params = {
             'name': nombre,
             'email': email,
-            'externalId': str(usuario.id),
+            'externalId': f'{usuario.id}-{secrets.token_hex(4)}',
         }
         return cls._enviar_peticion('customer/create', params, metodo='POST')
 
