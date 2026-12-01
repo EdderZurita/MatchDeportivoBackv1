@@ -103,7 +103,7 @@ class PushAmistadTests(TestCase):
         self.assertEqual(push.call_args.kwargs['usuario'], self.a)
         self.assertEqual(tipos(push), ['AMISTAD_ACEPTADA'])
 
-    @patch('core.views.enviar_notificacion_push')
+    @patch('core.views.actividades.enviar_notificacion_push')
     def test_rechazar_no_envia_push(self, push):
         sol = Amistad.objects.create(solicitante=self.a, receptor=self.b, estado='PENDIENTE')
         c = APIClient()
