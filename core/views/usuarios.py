@@ -1,6 +1,8 @@
 """Usuarios: búsqueda, perfil propio y suspensión de cuentas."""
 import logging
 
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as ErrorDeValidacion
 from django.db.models import Q
 from rest_framework import filters, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -27,6 +29,11 @@ logger = logging.getLogger(__name__)
 class EliminarCuentaThrottle(UserRateThrottle):
     """Tope por usuario (tasa `eliminar_cuenta` en settings): frena adivinar la contraseña."""
     scope = 'eliminar_cuenta'
+
+
+class CambiarPasswordThrottle(UserRateThrottle):
+    """Tope por usuario (tasa `cambiar_clave` en settings): frena adivinar la contraseña actual."""
+    scope = 'cambiar_clave'
 
 
 class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
@@ -112,6 +119,49 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
         except NoSePuedeEliminar as exc:
             return Response({'detail': exc.mensaje}, status=exc.estado)
         return Response({'detail': 'Tu cuenta fue eliminada.'}, status=status.HTTP_200_OK)
+
+    @action(
+        detail=False, methods=['post'], url_path='cambiar-password',
+        permission_classes=[permissions.IsAuthenticated],
+        throttle_classes=[CambiarPasswordThrottle],
+    )
+    def cambiar_password(self, request):
+        """Cambia la contraseña de quien la pide. Exige la actual: un token robado no basta."""
+        usuario = request.user
+        actual = request.data.get('password_actual') or ''
+        nueva = request.data.get('password_nueva') or ''
+        if not usuario.check_password(actual):
+            registrar_log(
+                accion='PASSWORD_CAMBIO_CLAVE_ACTUAL_INCORRECTA',
+                descripcion='Intento de cambiar la contraseña con la contraseña actual incorrecta.',
+                modulo='USUARIOS',
+                nivel='WARNING',
+                usuario=usuario,
+                request=request,
+            )
+            return Response({'detail': 'La contraseña actual no es correcta.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not nueva:
+            return Response({'detail': 'Escribe la nueva contraseña.'}, status=status.HTTP_400_BAD_REQUEST)
+        if nueva == actual:
+            return Response(
+                {'detail': 'La nueva contraseña debe ser distinta de la actual.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            validate_password(nueva, user=usuario)
+        except ErrorDeValidacion as exc:
+            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+        usuario.set_password(nueva)
+        usuario.save(update_fields=['password'])
+        registrar_log(
+            accion='PASSWORD_CAMBIADO',
+            descripcion=f'El usuario {usuario.username} cambió su contraseña desde su perfil.',
+            modulo='USUARIOS',
+            nivel='SUCCESS',
+            usuario=usuario,
+            request=request,
+        )
+        return Response({'detail': 'Tu contraseña fue actualizada.'}, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=['post'], url_path='registrar-fcm', permission_classes=[permissions.IsAuthenticated])
     def registrar_fcm(self, request):
