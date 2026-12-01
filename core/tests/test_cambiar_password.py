@@ -1,4 +1,5 @@
 """Cambiar la contraseña desde el perfil (con sesión y con la contraseña actual)."""
+from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
 
@@ -11,6 +12,7 @@ NUEVA = 'ClaveNueva-456x'
 
 class CambiarPasswordTests(TestCase):
     def setUp(self):
+        cache.clear()  # el límite de intentos usa la memoria compartida entre pruebas
         self.user = Usuario.objects.create_user(username='edder', email='e@t.cl', password=ACTUAL)
         self.client = APIClient()
         self.client.force_authenticate(self.user)

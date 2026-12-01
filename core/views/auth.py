@@ -17,6 +17,7 @@ from ..models import (
 from ..serializers import (
     RegistroUsuarioSerializer,
 )
+from ..sesiones import cerrar_todas_las_sesiones
 from ..utils import registrar_log
 
 logger = logging.getLogger(__name__)
@@ -145,6 +146,8 @@ class RestablecerPasswordView(APIView):
 
         usuario.set_password(nueva_password)
         usuario.save()
+        # Quien recupera la clave porque alguien más la tenía no debe dejarlo con la sesión abierta.
+        cerrar_todas_las_sesiones(usuario)
 
         registro_codigo.usado = True
         registro_codigo.save()

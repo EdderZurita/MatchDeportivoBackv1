@@ -8,6 +8,7 @@ from rest_framework import filters, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from ..cuenta import NoSePuedeEliminar
 from ..cuenta import eliminar_cuenta as eliminar_cuenta_usuario
@@ -21,6 +22,7 @@ from ..models import (
 from ..serializers import (
     UsuarioSerializer,
 )
+from ..sesiones import cerrar_todas_las_sesiones
 from ..utils import registrar_log
 
 logger = logging.getLogger(__name__)
@@ -153,6 +155,10 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
             return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
         usuario.set_password(nueva)
         usuario.save(update_fields=['password'])
+        # Las demás sesiones (otros teléfonos, un token robado) dejan de poder renovarse.
+        # Este teléfono recibe tokens nuevos para seguir con la sesión abierta.
+        cerrar_todas_las_sesiones(usuario)
+        refresco = RefreshToken.for_user(usuario)
         registrar_log(
             accion='PASSWORD_CAMBIADO',
             descripcion=f'El usuario {usuario.username} cambió su contraseña desde su perfil.',
@@ -161,7 +167,14 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
             usuario=usuario,
             request=request,
         )
-        return Response({'detail': 'Tu contraseña fue actualizada.'}, status=status.HTTP_200_OK)
+        return Response(
+            {
+                'detail': 'Tu contraseña fue actualizada.',
+                'access': str(refresco.access_token),
+                'refresh': str(refresco),
+            },
+            status=status.HTTP_200_OK,
+        )
 
     @action(detail=False, methods=['post'], url_path='registrar-fcm', permission_classes=[permissions.IsAuthenticated])
     def registrar_fcm(self, request):
