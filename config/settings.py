@@ -98,6 +98,7 @@ else:
 
 # 4. Configuración Django REST Framework y JWT
 REST_FRAMEWORK = {
+    'EXCEPTION_HANDLER': 'core.errores.manejador_de_errores',
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'core.authentication.JWTAuthenticationConPremiumVigente',
     ),
