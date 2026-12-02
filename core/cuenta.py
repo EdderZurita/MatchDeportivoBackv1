@@ -32,6 +32,7 @@ from .models import (
     Suscripcion,
 )
 from .models.usuarios import PREFIJO_ELIMINADO
+from .textos import texto_de_actividad
 from .utils import registrar_log
 
 logger = logging.getLogger(__name__)
@@ -76,7 +77,7 @@ def _cerrar_partidos(usuario, ahora):
         for inscripcion in inscritos:
             push_al_confirmar(
                 usuario=inscripcion.usuario,
-                titulo=f'Partido cancelado: {actividad.titulo}',
+                titulo=f'{texto_de_actividad(actividad).nombre.capitalize()} {texto_de_actividad(actividad).cancelado}: {actividad.titulo}',
                 cuerpo='El organizador eliminó su cuenta y la convocatoria se canceló.',
                 data={'actividad_id': str(actividad.id), 'tipo': 'ACTIVIDAD_CANCELADA'},
             )
