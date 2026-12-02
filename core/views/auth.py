@@ -4,11 +4,14 @@ import logging
 import os
 import urllib.request
 
+from django.contrib.auth.password_validation import validate_password
 from django.core.cache import cache
+from django.core.exceptions import ValidationError as ErrorDeValidacion
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from ..models import (
     CodigoRecuperacion,
@@ -26,6 +29,18 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # 1. AUTENTICACIÓN Y USUARIOS (RF-1, RF-3, RF-5, RF-26)
 # ==========================================
+class IniciarSesionView(TokenObtainPairView):
+    """Inicio de sesión (RF-2) con tope de intentos por IP para frenar la fuerza bruta."""
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'login'
+
+
+class RenovarSesionView(TokenRefreshView):
+    """Renovación del token de acceso. El tope es holgado: la app renueva sola cada 15 minutos."""
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'refresh'
+
+
 class RegistroUsuarioView(generics.CreateAPIView):
     """
     Endpoint público para el registro de nuevos usuarios (RF-1).
@@ -33,6 +48,8 @@ class RegistroUsuarioView(generics.CreateAPIView):
     queryset = Usuario.objects.all()
     serializer_class = RegistroUsuarioSerializer
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'registro'
 
     def perform_create(self, serializer):
         usuario = serializer.save()
@@ -143,6 +160,13 @@ class RestablecerPasswordView(APIView):
             return Response({'detail': 'El código es inválido o ha expirado.'}, status=status.HTTP_400_BAD_REQUEST)
 
         cache.delete(clave_intentos)
+
+        # Misma regla que al registrarse: sin claves comunes ni parecidas al usuario o al correo.
+        # El código sigue sin usar para que la persona pueda elegir otra clave.
+        try:
+            validate_password(nueva_password, user=usuario)
+        except ErrorDeValidacion as error:
+            return Response({'detail': ' '.join(error.messages)}, status=status.HTTP_400_BAD_REQUEST)
 
         usuario.set_password(nueva_password)
         usuario.save()

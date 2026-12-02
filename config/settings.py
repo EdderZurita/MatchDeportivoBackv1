@@ -125,6 +125,11 @@ REST_FRAMEWORK = {
     'PAGE_SIZE': 50,
     # Limites de frecuencia (por IP). Usan el cache por defecto (en memoria por proceso).
     'DEFAULT_THROTTLE_RATES': {
+        # Por IP. La caché es en memoria de cada proceso (2 procesos en Render): el tope real
+        # puede llegar al doble. Con Redis compartido quedaría exacto.
+        'login': '30/hour',
+        'registro': '10/hour',
+        'refresh': '200/hour',
         'otp_solicitar': '5/hour',
         'otp_restablecer': '10/hour',
         'eliminar_cuenta': '5/hour',
