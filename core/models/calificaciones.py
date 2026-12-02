@@ -59,7 +59,7 @@ class ResenaActividad(models.Model):
         validators=[MinValueValidator(1), MaxValueValidator(5)],
         help_text="Calificación de la actividad (1 a 5)"
     )
-    comentario = models.TextField(max_length=500)
+    comentario = models.TextField(max_length=500, blank=True, default='')
     creado_en = models.DateTimeField(auto_now_add=True)
 
     class Meta:

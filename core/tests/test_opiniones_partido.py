@@ -88,3 +88,8 @@ class OpinionesEnElPartidoTests(TestCase):
         detalle = self.client.get(f'/api/actividades/{self.act.id}/')
         self.assertEqual(detalle.data['resenas_total'], 1)
         self.assertEqual(detalle.data['resenas_promedio'], 4.0)
+
+    def test_el_comentario_es_opcional(self):
+        sin_campo = self.client.post('/api/resenas/', {'actividad': self.act.id, 'puntuacion': 5}, format='json')
+        self.assertEqual(sin_campo.status_code, 201, sin_campo.content)
+        self.assertEqual(sin_campo.data['comentario'], '')
