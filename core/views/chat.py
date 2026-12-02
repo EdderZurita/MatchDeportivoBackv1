@@ -164,7 +164,7 @@ class MensajeViewSet(viewsets.ModelViewSet):
                 usuario=mensaje.receptor,
                 titulo=f"Mensaje de {autor.username}",
                 cuerpo=texto,
-                data={'amigo_id': str(autor.id), 'tipo': 'MENSAJE_PRIVADO'}
+                data={'amigo_id': str(autor.id), 'amigo_nombre': autor.username, 'tipo': 'MENSAJE_PRIVADO'}
             )
 
     def perform_create(self, serializer):

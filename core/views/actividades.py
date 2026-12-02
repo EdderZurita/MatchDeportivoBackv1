@@ -30,6 +30,7 @@ from ..serializers import (
     ActividadSerializer,
 )
 from ..utils import registrar_log
+from ..textos import texto_de_actividad
 from ._comun import push_al_confirmar
 
 logger = logging.getLogger(__name__)
@@ -241,7 +242,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
             for insc in inscritos:
                 enviar_notificacion_push(
                     usuario=insc.usuario,
-                    titulo=f"Partido actualizado: {actividad_guardada.titulo}",
+                    titulo=f"{texto_de_actividad(actividad_guardada).nombre.capitalize()} {texto_de_actividad(actividad_guardada).actualizado}: {actividad_guardada.titulo}",
                     cuerpo=f"El organizador modificó: {resumen_cambios}.",
                     data={
                         'actividad_id': str(actividad_guardada.id),
@@ -290,7 +291,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
         for insc in inscritos:
             enviar_notificacion_push(
                 usuario=insc.usuario,
-                titulo=f"Partido cancelado: {instance.titulo}",
+                titulo=f"{texto_de_actividad(instance).nombre.capitalize()} {texto_de_actividad(instance).cancelado}: {instance.titulo}",
                 cuerpo="El organizador ha cancelado esta convocatoria deportiva.",
                 data={
                     'actividad_id': str(instance.id),
@@ -569,7 +570,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
                 push_al_confirmar(
                     usuario=actividad.organizador,
                     titulo="Se liberó un cupo" if not es_tardia else "Cancelación de último minuto",
-                    cuerpo=f"{request.user.username} dejó el partido '{actividad.titulo}'.",
+                    cuerpo=f"{request.user.username} dejó {texto_de_actividad(actividad).el} {texto_de_actividad(actividad).nombre} '{actividad.titulo}'.",
                     data={'actividad_id': str(actividad.id), 'tipo': 'PARTICIPANTE_ABANDONO'}
                 )
 
@@ -643,21 +644,21 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     enviar_notificacion_push(
                         usuario=inscripcion.usuario,
                         titulo="¡Solicitud Aceptada!",
-                        cuerpo=f"Fuiste confirmado en el partido '{actividad.titulo}'.",
+                        cuerpo=f"Fuiste confirmado en {texto_de_actividad(actividad).el} {texto_de_actividad(actividad).nombre} '{actividad.titulo}'.",
                         data={'actividad_id': str(actividad.id), 'tipo': 'SOLICITUD_ACEPTADA'}
                     )
                 elif nuevo_estado == 'RECHAZADA':
                     enviar_notificacion_push(
                         usuario=inscripcion.usuario,
                         titulo="Solicitud no admitida",
-                        cuerpo=f"Tu solicitud para el partido '{actividad.titulo}' no fue aceptada.",
+                        cuerpo=f"Tu solicitud para {texto_de_actividad(actividad).el} {texto_de_actividad(actividad).nombre} '{actividad.titulo}' no fue aceptada.",
                         data={'actividad_id': str(actividad.id), 'tipo': 'SOLICITUD_RECHAZADA'}
                     )
                 elif nuevo_estado == 'EXPULSADA':
                     enviar_notificacion_push(
                         usuario=inscripcion.usuario,
                         titulo="Convocatoria actualizada",
-                        cuerpo=f"Has sido retirado del partido '{actividad.titulo}'.",
+                        cuerpo=f"Has sido retirado {texto_de_actividad(actividad).del_} {texto_de_actividad(actividad).nombre} '{actividad.titulo}'.",
                         data={'actividad_id': str(actividad.id), 'tipo': 'EXPULSION'}
                     )
 
