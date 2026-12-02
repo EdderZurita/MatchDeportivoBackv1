@@ -97,6 +97,20 @@ else:
         }
     }
 
+# HTTPS (RNF-4). Render termina el HTTPS y reenvía a la app por HTTP con la cabecera
+# X-Forwarded-Proto. Con FORZAR_HTTPS=True la app redirige todo HTTP a HTTPS, marca las
+# cookies como seguras y envía HSTS. Queda apagado por defecto (local y tests usan HTTP).
+FORZAR_HTTPS = os.getenv('FORZAR_HTTPS', 'False').strip().lower() in ('1', 'true', 'yes')
+if FORZAR_HTTPS:
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SECURE_SSL_REDIRECT = True
+    # El chequeo de salud no debe recibir una redirección.
+    SECURE_REDIRECT_EXEMPT = [r'^health/$']
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Empieza con 1 hora; súbelo (p. ej. 31536000) cuando todo funcione bien.
+    SECURE_HSTS_SECONDS = int(os.getenv('HSTS_SEGUNDOS', '3600'))
+
 # 4. Configuración Django REST Framework y JWT
 REST_FRAMEWORK = {
     'EXCEPTION_HANDLER': 'core.errores.manejador_de_errores',
