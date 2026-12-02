@@ -52,3 +52,25 @@ class Mensaje(models.Model):
             return f"[{self.actividad.titulo}] {self.usuario.username}: {self.contenido[:25]}"
         destino = self.receptor.username if self.receptor else 'Privado'
         return f"[1 a 1 -> {destino}] {self.usuario.username}: {self.contenido[:25]}"
+
+
+class LecturaChatActividad(models.Model):
+    """Hasta cuándo leyó cada participante el chat de un partido.
+
+    Los mensajes de otras personas posteriores a `visto_hasta` son los "sin leer". Se crea
+    al confirmarse la inscripción (o al crear el partido, para el organizador), se avanza al
+    abrir el chat y se borra si la persona deja de participar.
+    """
+    usuario = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='lecturas_chat'
+    )
+    actividad = models.ForeignKey(Actividad, on_delete=models.CASCADE, related_name='lecturas_chat')
+    visto_hasta = models.DateTimeField()
+
+    class Meta:
+        verbose_name = "Lectura del chat de un partido"
+        verbose_name_plural = "Lecturas de chats de partidos"
+        unique_together = ('usuario', 'actividad')
+
+    def __str__(self):
+        return f"{self.usuario_id} leyó {self.actividad_id} hasta {self.visto_hasta:%d/%m %H:%M}"

@@ -1,6 +1,7 @@
 from django.db.models.signals import post_save, post_delete
 from django.dispatch import receiver
-from .models import Inscripcion, Actividad
+from django.utils import timezone
+from .models import Inscripcion, Actividad, LecturaChatActividad
 
 
 # ==========================================
@@ -36,3 +37,40 @@ def actualizar_estado_cupos_actividad(sender, instance, **kwargs):
 # La reputación ya no se guarda: Usuario.reputacion_promedio es una propiedad que
 # calcula el promedio de las calificaciones recibidas al consultarla. Por eso se
 # eliminó la señal que intentaba asignarla (provocaba AttributeError / error 500).
+
+
+# ==========================================
+# 3. LECTURA DEL CHAT DE CADA PARTIDO
+# ==========================================
+@receiver(post_save, sender=Inscripcion)
+def marcar_chat_al_cambiar_inscripcion(sender, instance, **kwargs):
+    """Al confirmarse, el chat empieza "al día" (lo anterior no cuenta); si deja de participar, se borra."""
+    if instance.usuario_id == instance.actividad.organizador_id:
+        return
+    if instance.estado == 'CONFIRMADA':
+        LecturaChatActividad.objects.get_or_create(
+            usuario_id=instance.usuario_id, actividad_id=instance.actividad_id,
+            defaults={'visto_hasta': timezone.now()},
+        )
+    else:
+        LecturaChatActividad.objects.filter(
+            usuario_id=instance.usuario_id, actividad_id=instance.actividad_id
+        ).delete()
+
+
+@receiver(post_delete, sender=Inscripcion)
+def borrar_lectura_al_borrar_inscripcion(sender, instance, **kwargs):
+    if instance.usuario_id == instance.actividad.organizador_id:
+        return
+    LecturaChatActividad.objects.filter(
+        usuario_id=instance.usuario_id, actividad_id=instance.actividad_id
+    ).delete()
+
+
+@receiver(post_save, sender=Actividad)
+def marcar_chat_del_organizador(sender, instance, created, **kwargs):
+    if created:
+        LecturaChatActividad.objects.get_or_create(
+            usuario_id=instance.organizador_id, actividad_id=instance.id,
+            defaults={'visto_hasta': timezone.now()},
+        )
