@@ -121,7 +121,8 @@ REST_FRAMEWORK = {
 SIMPLE_JWT = {
     # Acceso corto: un token robado sirve poco. La app lo renueva sola con el de renovación.
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=15),
-    'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # La sesión sigue abierta mientras se use la app: cada renovación reinicia estos 90 días.
+    'REFRESH_TOKEN_LIFETIME': timedelta(days=90),
     # Cada renovación entrega un token de renovación nuevo e invalida el anterior.
     'ROTATE_REFRESH_TOKENS': True,
     'BLACKLIST_AFTER_ROTATION': True,
