@@ -2,6 +2,7 @@
 import logging
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import exceptions, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -27,28 +28,23 @@ logger = logging.getLogger(__name__)
 # ==========================================
 # 6. REPUTACIÓN Y EVALUACIONES (RF-18, RF-19, RF-27)
 # ==========================================
-class ValoracionJugadorViewSet(viewsets.ModelViewSet):
+class ValoracionJugadorViewSet(viewsets.ReadOnlyModelViewSet):
     """
-    Calificación entre participantes tras finalizar el encuentro (RF-18, RF-19).
+    Valoraciones antiguas entre participantes (solo lectura).
+
+    La reputación se calcula con las Calificaciones (/calificaciones/). Esta tabla quedó de
+    una versión anterior: antes cualquier persona con sesión podía leer, crear, editar o
+    borrar valoraciones ajenas. Ahora solo se consultan las propias (dadas o recibidas).
     """
     serializer_class = ValoracionJugadorSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return ValoracionJugador.objects.all().select_related('evaluador', 'evaluado', 'actividad')
-
-    def perform_create(self, serializer):
-        # La reputación es una propiedad calculada del modelo Usuario (se obtiene al
-        # consultar las calificaciones recibidas); no se guarda ni se asigna aquí.
-        valoracion = serializer.save(evaluador=self.request.user)
-
-        registrar_log(
-            accion='VALORACION_EMITIDA',
-            descripcion=f'{self.request.user.username} calificó a {valoracion.evaluado.username} con {valoracion.puntuacion} estrellas.',
-            modulo='USUARIOS',
-            nivel='INFO',
-            usuario=self.request.user,
-            request=self.request
+        usuario = self.request.user
+        return (
+            ValoracionJugador.objects.filter(Q(evaluador=usuario) | Q(evaluado=usuario))
+            .select_related('evaluador', 'evaluado', 'actividad')
+            .order_by('-creado_en')
         )
 
 
