@@ -1,4 +1,5 @@
 """Actividades e inscripciones (RF-8 a RF-15)."""
+from django.db.models import Avg
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -14,11 +15,25 @@ class ActividadSerializer(serializers.ModelSerializer):
     organizador_es_premium = serializers.BooleanField(source='organizador.es_premium', read_only=True)
     deporte_display = serializers.ReadOnlyField(source='get_deporte_display')
     cupos_disponibles = serializers.ReadOnlyField()
+    resenas_total = serializers.SerializerMethodField()
+    resenas_promedio = serializers.SerializerMethodField()
 
     class Meta:
         model = Actividad
         fields = '__all__'
         read_only_fields = ('organizador', 'creado_en', 'actualizado_en')
+
+    def get_resenas_total(self, obj):
+        total = getattr(obj, 'resenas_total_anotado', None)
+        return obj.resenas.count() if total is None else total
+
+    def get_resenas_promedio(self, obj):
+        """Promedio de las opiniones del partido con un decimal, o None si aún no hay."""
+        if hasattr(obj, 'resenas_promedio_anotado'):
+            promedio = obj.resenas_promedio_anotado
+        else:
+            promedio = obj.resenas.aggregate(promedio=Avg('puntuacion'))['promedio']
+        return None if promedio is None else round(float(promedio), 1)
 
     def validate_fecha_hora(self, value):
         if value < timezone.now():

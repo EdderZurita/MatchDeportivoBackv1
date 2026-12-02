@@ -59,6 +59,9 @@ class ResenaActividadViewSet(viewsets.ModelViewSet):
     """
     serializer_class = ResenaActividadSerializer
     permission_classes = [permissions.IsAuthenticated]
+    # Las opiniones se leen y se crean, pero no se editan ni se borran: sin esto, cualquier
+    # persona con sesión podía modificar o eliminar la reseña de otra.
+    http_method_names = ['get', 'post', 'head', 'options']
 
     def get_queryset(self):
         actividad_id = self.request.query_params.get('actividad')
