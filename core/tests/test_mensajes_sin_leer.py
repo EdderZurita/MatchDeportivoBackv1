@@ -29,7 +29,8 @@ class MensajesSinLeerTests(TestCase):
     def _conteo(self):
         r = self.client.get('/api/mensajes/sin-leer/')
         self.assertEqual(r.status_code, 200)
-        return r.data
+        # Aquí solo importan los chats privados; los de partidos tienen su propio archivo de pruebas.
+        return {'total': r.data['total'], 'por_amigo': r.data['por_amigo']}
 
     def test_sin_mensajes_el_total_es_cero(self):
         self.assertEqual(self._conteo(), {'total': 0, 'por_amigo': {}})

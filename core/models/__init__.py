@@ -25,6 +25,7 @@ from .calificaciones import (  # noqa: F401
     ValoracionJugador,
 )
 from .chat import (  # noqa: F401
+    LecturaChatActividad,
     Mensaje,
 )
 from .social import (  # noqa: F401

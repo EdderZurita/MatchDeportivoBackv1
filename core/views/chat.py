@@ -2,7 +2,10 @@
 import logging
 import re
 
-from django.db.models import Count, Q
+from datetime import timedelta
+
+from django.db.models import Count, F, Q
+from django.utils import timezone
 from rest_framework import exceptions, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -12,6 +15,7 @@ from ..models import (
     Amistad,
     Bloqueo,
     Inscripcion,
+    LecturaChatActividad,
     Mensaje,
     Reporte,
     Usuario,
@@ -84,8 +88,16 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
     def list(self, request, *args, **kwargs):
         """Abrir un chat privado (amigo_id) deja como leídos los mensajes que esa persona te envió."""
+        antes = timezone.now()
         respuesta = super().list(request, *args, **kwargs)
         amigo_id = request.query_params.get('amigo_id')
+        actividad_id = request.query_params.get('actividad_id')
+        if actividad_id and str(actividad_id).isdigit() and not amigo_id:
+            # Abrir el chat de un partido avanza hasta dónde lo leíste (la hora de antes de
+            # consultar: un mensaje que llegue mientras se responde sigue como sin leer).
+            LecturaChatActividad.objects.filter(
+                usuario=request.user, actividad_id=int(actividad_id)
+            ).update(visto_hasta=antes)
         if amigo_id and str(amigo_id).isdigit() and not request.query_params.get('actividad_id'):
             Mensaje.objects.filter(
                 usuario_id=int(amigo_id), receptor=request.user, actividad__isnull=True, leido=False
@@ -94,7 +106,7 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
     @action(detail=False, methods=['get'], url_path='sin-leer')
     def sin_leer(self, request):
-        """Mensajes privados sin leer: total y cuántos hay de cada amigo (sin bloqueados ni ex amigos)."""
+        """Mensajes sin leer: privados (total y por amigo, sin bloqueados ni ex amigos) y de chats de partidos."""
         user = request.user
         amigos = set()
         for solicitante, receptor in Amistad.objects.filter(
@@ -109,7 +121,27 @@ class MensajeViewSet(viewsets.ModelViewSet):
             .values('usuario_id').annotate(n=Count('id'))
         )
         por_amigo = {str(f['usuario_id']): f['n'] for f in filas}
-        return Response({'total': sum(por_amigo.values()), 'por_amigo': por_amigo})
+
+        # Chats de partidos: mensajes de otras personas posteriores a lo último que leíste, solo
+        # en partidos abiertos o llenos que no terminaron hace más de un día.
+        ahora = timezone.now()
+        filas_chat = (
+            Mensaje.objects.filter(
+                actividad__lecturas_chat__usuario=user,
+                fecha_envio__gt=F('actividad__lecturas_chat__visto_hasta'),
+                actividad__estado__in=['ABIERTA', 'LLENA'],
+                actividad__fecha_hora__gt=ahora - timedelta(hours=24),
+            )
+            .exclude(usuario=user)
+            .values('actividad_id').annotate(n=Count('id'))
+        )
+        por_actividad = {str(f['actividad_id']): f['n'] for f in filas_chat}
+        return Response({
+            'total': sum(por_amigo.values()),
+            'por_amigo': por_amigo,
+            'total_actividades': sum(por_actividad.values()),
+            'por_actividad': por_actividad,
+        })
 
     def perform_destroy(self, instance):
         if instance.usuario_id != self.request.user.id and not self.request.user.is_staff:
