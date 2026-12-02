@@ -26,9 +26,9 @@ class RenovarTokenTests(TestCase):
     def setUp(self):
         self.user = Usuario.objects.create_user(username='edder', email='e@t.cl', password=ACTUAL)
 
-    def test_el_acceso_dura_15_minutos_y_la_renovacion_7_dias(self):
+    def test_el_acceso_dura_15_minutos_y_la_renovacion_90_dias(self):
         self.assertEqual(settings.SIMPLE_JWT['ACCESS_TOKEN_LIFETIME'], timedelta(minutes=15))
-        self.assertEqual(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'], timedelta(days=7))
+        self.assertEqual(settings.SIMPLE_JWT['REFRESH_TOKEN_LIFETIME'], timedelta(days=90))
 
     def test_renovar_entrega_acceso_y_renovacion_nuevos(self):
         tokens = ingresar()
@@ -111,3 +111,15 @@ class CerrarSesionesTests(TestCase):
         )
         self.assertEqual(r.status_code, 200)
         self.assertEqual(renovar(tokens['refresh']).status_code, 401)
+
+    def test_cerrar_sesion_anula_el_token_de_renovacion(self):
+        tokens = ingresar()
+        r = APIClient().post('/api/auth/token/blacklist/', {'refresh': tokens['refresh']}, format='json')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(renovar(tokens['refresh']).status_code, 401)
+
+    def test_cerrar_sesion_en_un_telefono_no_toca_las_otras_sesiones(self):
+        a = ingresar()
+        b = ingresar()
+        APIClient().post('/api/auth/token/blacklist/', {'refresh': a['refresh']}, format='json')
+        self.assertEqual(renovar(b['refresh']).status_code, 200)
