@@ -1,4 +1,6 @@
 """Usuarios y autenticación (RF-1, RF-3, RF-5)."""
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as ErrorDeValidacion
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -111,6 +113,20 @@ class RegistroUsuarioSerializer(serializers.ModelSerializer):
 
     def validate_fecha_nacimiento(self, valor):
         return validar_fecha_nacimiento(valor)
+
+    def validate(self, datos):
+        # Revisa la clave con las reglas de Django (comunes, solo números, parecida al usuario).
+        usuario_tmp = Usuario(
+            username=datos.get('username', ''),
+            email=datos.get('email', ''),
+            first_name=datos.get('first_name', ''),
+            last_name=datos.get('last_name', ''),
+        )
+        try:
+            validate_password(datos.get('password', ''), user=usuario_tmp)
+        except ErrorDeValidacion as error:
+            raise serializers.ValidationError({'password': list(error.messages)})
+        return datos
 
     def create(self, validated_data):
         return Usuario.objects.create_user(

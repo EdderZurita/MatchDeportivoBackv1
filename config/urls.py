@@ -18,7 +18,9 @@ from django.contrib import admin
 from django.http import JsonResponse
 from django.urls import path, include
 from django.views.decorators.http import require_safe
-from rest_framework_simplejwt.views import TokenBlacklistView, TokenObtainPairView, TokenRefreshView
+from rest_framework_simplejwt.views import TokenBlacklistView
+
+from core.views.auth import IniciarSesionView, RenovarSesionView
 
 @require_safe
 def health(request):
@@ -30,8 +32,8 @@ urlpatterns = [
     path('health/', health, name='health'),
     path('admin/', admin.site.urls),
     # Endpoints para obtener y refrescar tokens JWT (RF-2)
-    path('api/auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('api/auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('api/auth/token/', IniciarSesionView.as_view(), name='token_obtain_pair'),
+    path('api/auth/token/refresh/', RenovarSesionView.as_view(), name='token_refresh'),
     # Cerrar sesión: deja en la lista negra el token de renovación del teléfono
     path('api/auth/token/blacklist/', TokenBlacklistView.as_view(), name='token_blacklist'),
     # Endpoints del dominio de la app
