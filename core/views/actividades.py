@@ -24,6 +24,7 @@ from ..models import (
     Bloqueo,
     Calificacion,
     Inscripcion,
+    ResenaActividad,
 )
 from ..serializers import (
     ActividadSerializer,
@@ -85,12 +86,19 @@ LIMITE_MIS_LISTADOS = 200
 
 
 def con_cupos_calculados(queryset):
-    """Agrega a cada partido la cantidad de inscripciones CONFIRMADAS en la misma consulta.
+    """Agrega a cada partido, en la misma consulta, los datos que los listados necesitan.
 
-    `Actividad.cupos_disponibles` usa ese dato y evita una consulta por partido.
+    - `confirmados_anotados`: inscripciones CONFIRMADAS (lo usa `Actividad.cupos_disponibles`).
+    - `resenas_total_anotado` y `resenas_promedio_anotado`: opiniones del partido.
+
+    Evita una consulta por partido. Como se cuentan dos relaciones a la vez, los conteos
+    son `distinct`: sin eso cada reseña se repetiría por cada inscripción. El promedio no
+    se altera por la repetición, porque todas las reseñas de un partido se repiten igual.
     """
     return queryset.annotate(
-        confirmados_anotados=Count('inscripciones', filter=Q(inscripciones__estado='CONFIRMADA'))
+        confirmados_anotados=Count('inscripciones', filter=Q(inscripciones__estado='CONFIRMADA'), distinct=True),
+        resenas_total_anotado=Count('resenas', distinct=True),
+        resenas_promedio_anotado=Avg('resenas__puntuacion'),
     )
 
 
@@ -399,9 +407,20 @@ class ActividadViewSet(viewsets.ModelViewSet):
             ).values_list('actividad_id').annotate(total=Count('id'))
         )
 
+        # Opiniones de esos partidos, también en una sola consulta
+        opiniones = {
+            fila['actividad_id']: fila
+            for fila in ResenaActividad.objects.filter(
+                actividad_id__in=[i.actividad_id for i in inscripciones]
+            ).order_by().values('actividad_id').annotate(total=Count('id'), promedio=Avg('puntuacion'))
+        }
+
         data = []
         for insc in inscripciones:
             insc.actividad.confirmados_anotados = confirmados.get(insc.actividad_id, 0)
+            resumen = opiniones.get(insc.actividad_id)
+            insc.actividad.resenas_total_anotado = resumen['total'] if resumen else 0
+            insc.actividad.resenas_promedio_anotado = resumen['promedio'] if resumen else None
             item = ActividadSerializer(insc.actividad).data
             item['mi_estado_inscripcion'] = insc.estado
             data.append(item)
