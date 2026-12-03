@@ -276,6 +276,9 @@ class ActividadViewSet(viewsets.ModelViewSet):
             )
             raise exceptions.PermissionDenied('Solo el organizador puede cancelar o eliminar la actividad.')
 
+        if instance.estado == 'CANCELADA':
+            return  # ya estaba cancelada: no se repiten avisos ni registros
+
         if instance.fecha_hora <= timezone.now() or instance.estado == 'FINALIZADA':
             raise serializers.ValidationError(
                 {'detail': 'No se puede cancelar una actividad que ya finalizó.'}
@@ -320,7 +323,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
             return Response(
                 {
                     'detail': 'El algoritmo de Matchmaking por afinidad es exclusivo para miembros Premium.',
-                    'codigo': 403
+                    'code': 'solo_premium'
                 },
                 status=status.HTTP_403_FORBIDDEN
             )
