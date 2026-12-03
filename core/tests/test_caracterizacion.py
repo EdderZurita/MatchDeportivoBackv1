@@ -164,7 +164,7 @@ class ActividadesTests(TestCase):
         self.assertEqual(a.titulo, 'Nuevo')
 
     def test_actividad_pasada_se_finaliza_sola_al_listar(self):
-        a = crear_actividad(self.org, fecha_hora=timezone.now() - timedelta(hours=1))
+        a = crear_actividad(self.org, fecha_hora=timezone.now() - timedelta(hours=3))
         self.client.get('/api/actividades/')
         a.refresh_from_db()
         self.assertEqual(a.estado, 'FINALIZADA')

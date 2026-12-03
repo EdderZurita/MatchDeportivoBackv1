@@ -15,6 +15,12 @@ CUPOS_DEL_ORGANIZADOR = 1
 # Horas después del partido en que el chat grupal sigue abierto; luego queda solo de lectura.
 VENTANA_CHAT_HORAS = 24
 
+# Duración que se asume para los partidos creados antes de existir la hora de término, y
+# la que se propone al crear uno nuevo si el cliente no manda `fecha_fin`.
+DURACION_PREDETERMINADA_HORAS = 2
+DURACION_SUGERIDA_MINUTOS = 90
+DURACION_MAXIMA_HORAS = 12
+
 
 class Actividad(models.Model):
     DEPORTE_CHOICES = [
@@ -47,7 +53,9 @@ class Actividad(models.Model):
         choices=Usuario.NIVEL_CHOICES,
         default='INTERMEDIO'
     )
-    fecha_hora = models.DateTimeField()
+    fecha_hora = models.DateTimeField(help_text="Hora de inicio del partido")
+    # Hora de término. Vacía en las actividades creadas antes de este campo: ver `fin_efectivo`.
+    fecha_fin = models.DateTimeField(null=True, blank=True, help_text="Hora de término del partido")
 
     # Ubicación para el mapa interactivo (MapTiler / OpenStreetMap)
     direccion = models.CharField(max_length=255, help_text="Dirección o nombre del recinto deportivo")
@@ -71,9 +79,14 @@ class Actividad(models.Model):
         return f"{self.titulo} - {self.get_deporte_display()} ({self.fecha_hora.strftime('%d/%m %H:%M')})"
 
     @property
+    def fin_efectivo(self):
+        """Cuándo termina el partido: `fecha_fin`, o inicio + 2 h si es una actividad anterior a ese campo."""
+        return self.fecha_fin or self.fecha_hora + timedelta(hours=DURACION_PREDETERMINADA_HORAS)
+
+    @property
     def chat_cierra_en(self):
-        """Hasta cuándo se puede escribir en el chat: VENTANA_CHAT_HORAS después del partido."""
-        return self.fecha_hora + timedelta(hours=VENTANA_CHAT_HORAS)
+        """Hasta cuándo se puede escribir en el chat: VENTANA_CHAT_HORAS después del término."""
+        return self.fin_efectivo + timedelta(hours=VENTANA_CHAT_HORAS)
 
     @property
     def chat_abierto(self):

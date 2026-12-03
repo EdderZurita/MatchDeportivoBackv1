@@ -40,7 +40,7 @@ class ChatSoloLecturaTests(TestCase):
         self.assertEqual(self._enviar().status_code, 201)
 
     def test_cerrado_pasadas_24_horas(self):
-        self._mover(fecha_hora=timezone.now() - timedelta(hours=25))
+        self._mover(fecha_hora=timezone.now() - timedelta(hours=27))
         self.assertFalse(self.act.chat_abierto)
         r = self._enviar()
         self.assertEqual(r.status_code, 403)

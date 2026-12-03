@@ -13,6 +13,9 @@ proyecto sigue usando `from core.models import X`.
 """
 from .actividades import (  # noqa: F401
     CUPOS_DEL_ORGANIZADOR,
+    DURACION_MAXIMA_HORAS,
+    DURACION_PREDETERMINADA_HORAS,
+    DURACION_SUGERIDA_MINUTOS,
     Actividad,
     Inscripcion,
 )

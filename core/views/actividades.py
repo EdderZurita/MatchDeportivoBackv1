@@ -21,6 +21,7 @@ from ..errores import error_api
 from ..firebase_service import enviar_notificacion_push
 from ..models import (
     CUPOS_DEL_ORGANIZADOR,
+    DURACION_PREDETERMINADA_HORAS,
     Actividad,
     Bloqueo,
     Calificacion,
@@ -116,9 +117,11 @@ class ActividadViewSet(viewsets.ModelViewSet):
 
     def get_queryset(self):
         # Cierre automático de actividades cuya fecha/hora ya transcurrió
+        ahora = timezone.now()
         Actividad.objects.filter(
-            fecha_hora__lte=timezone.now(),
-            estado__in=['ABIERTA', 'LLENA']
+            Q(fecha_fin__lte=ahora)
+            | Q(fecha_fin__isnull=True, fecha_hora__lte=ahora - timedelta(hours=DURACION_PREDETERMINADA_HORAS)),
+            estado__in=['ABIERTA', 'LLENA'],
         ).update(estado='FINALIZADA')
 
         queryset = Actividad.objects.all().select_related('organizador')
