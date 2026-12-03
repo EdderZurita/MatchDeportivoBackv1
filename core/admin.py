@@ -39,6 +39,9 @@ class CustomUserAdmin(UserAdmin):
         'reputacion_promedio',
         'is_active',
     )
+    # Es un cálculo (promedio de calificaciones), no un campo editable: sin esto la ficha
+    # del usuario en el admin falla al abrirse.
+    readonly_fields = UserAdmin.readonly_fields + ('reputacion_promedio',)
     list_filter = ('es_premium', 'nivel_habilidad', 'comuna', 'is_active')
     search_fields = ('username', 'email', 'comuna')
 
