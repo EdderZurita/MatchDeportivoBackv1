@@ -21,7 +21,9 @@ class ActividadSerializer(serializers.ModelSerializer):
     class Meta:
         model = Actividad
         fields = '__all__'
-        read_only_fields = ('organizador', 'creado_en', 'actualizado_en')
+        # El estado lo cambia solo el servidor (cancelar, llenarse, finalizar):
+        # si el cliente pudiera enviarlo, reabriría actividades canceladas o finalizadas.
+        read_only_fields = ('organizador', 'estado', 'creado_en', 'actualizado_en')
 
     def get_resenas_total(self, obj):
         total = getattr(obj, 'resenas_total_anotado', None)
@@ -34,6 +36,16 @@ class ActividadSerializer(serializers.ModelSerializer):
         else:
             promedio = obj.resenas.aggregate(promedio=Avg('puntuacion'))['promedio']
         return None if promedio is None else round(float(promedio), 1)
+
+    def validate_latitud(self, value):
+        if not -90 <= value <= 90:
+            raise serializers.ValidationError('La latitud debe estar entre -90 y 90.')
+        return value
+
+    def validate_longitud(self, value):
+        if not -180 <= value <= 180:
+            raise serializers.ValidationError('La longitud debe estar entre -180 y 180.')
+        return value
 
     def validate_fecha_hora(self, value):
         if value < timezone.now():
