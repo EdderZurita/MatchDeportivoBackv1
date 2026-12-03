@@ -8,6 +8,7 @@ from rest_framework import exceptions, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..errores import error_api
 from ..models import (
     Actividad,
     Calificacion,
@@ -185,7 +186,7 @@ class CalificacionViewSet(viewsets.ModelViewSet):
         try:
             actividad = Actividad.objects.get(pk=actividad_id)
         except Actividad.DoesNotExist:
-            return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Partido no encontrado.', 'actividad_no_encontrada', status.HTTP_404_NOT_FOUND)
 
         ids = list(
             Inscripcion.objects.filter(actividad=actividad, estado='CONFIRMADA')

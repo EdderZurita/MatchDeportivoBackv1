@@ -14,6 +14,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
+from ..errores import error_api
 from ..models import (
     CodigoRecuperacion,
     Usuario,
@@ -75,7 +76,7 @@ class SolicitarRecuperacionView(APIView):
     def post(self, request):
         email = request.data.get('email', '').strip().lower()
         if not email:
-            return Response({'detail': 'Debes ingresar un correo electrónico.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Debes ingresar un correo electrónico.', 'correo_requerido', status.HTTP_400_BAD_REQUEST)
 
         usuario = Usuario.objects.filter(email__iexact=email).first()
         if usuario:
@@ -145,23 +146,23 @@ class RestablecerPasswordView(APIView):
         nueva_password = request.data.get('nueva_password', '')
 
         if not email or not codigo or not nueva_password:
-            return Response({'detail': 'Todos los campos son obligatorios.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Todos los campos son obligatorios.', 'campos_obligatorios', status.HTTP_400_BAD_REQUEST)
 
         if len(nueva_password) < 8:
-            return Response({'detail': 'La nueva contraseña debe tener al menos 8 caracteres.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('La nueva contraseña debe tener al menos 8 caracteres.', 'password_corta', status.HTTP_400_BAD_REQUEST)
 
         usuario = Usuario.objects.filter(email__iexact=email).first()
         if not usuario:
-            return Response({'detail': 'Código o correo inválido.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Código o correo inválido.', 'codigo_invalido', status.HTTP_400_BAD_REQUEST)
 
         clave_intentos = f'otp_intentos:{usuario.pk}'
         if cache.get(clave_intentos, 0) >= self.MAX_INTENTOS:
-            return Response({'detail': 'Demasiados intentos. Solicita un nuevo código.'}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+            return error_api('Demasiados intentos. Solicita un nuevo código.', 'demasiados_intentos', status.HTTP_429_TOO_MANY_REQUESTS)
 
         registro_codigo = CodigoRecuperacion.objects.filter(usuario=usuario, codigo=codigo).first()
         if not registro_codigo or not registro_codigo.es_valido():
             cache.set(clave_intentos, cache.get(clave_intentos, 0) + 1, self.VENTANA_SEGUNDOS)
-            return Response({'detail': 'El código es inválido o ha expirado.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('El código es inválido o ha expirado.', 'codigo_invalido', status.HTTP_400_BAD_REQUEST)
 
         cache.delete(clave_intentos)
 
@@ -170,7 +171,7 @@ class RestablecerPasswordView(APIView):
         try:
             validate_password(nueva_password, user=usuario)
         except ErrorDeValidacion as error:
-            return Response({'detail': ' '.join(error.messages)}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api(' '.join(error.messages), 'password_invalida', status.HTTP_400_BAD_REQUEST)
 
         usuario.set_password(nueva_password)
         usuario.save()

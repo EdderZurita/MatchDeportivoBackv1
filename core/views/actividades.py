@@ -17,6 +17,7 @@ from rest_framework import (
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..errores import error_api
 from ..firebase_service import enviar_notificacion_push
 from ..models import (
     CUPOS_DEL_ORGANIZADOR,
@@ -507,7 +508,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_201_CREATED
                 )
         except Actividad.DoesNotExist:
-            return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Partido no encontrado.', 'actividad_no_encontrada', status.HTTP_404_NOT_FOUND)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def abandonar(self, request, pk=None):
@@ -582,7 +583,7 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_200_OK
                 )
         except Actividad.DoesNotExist:
-            return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Partido no encontrado.', 'actividad_no_encontrada', status.HTTP_404_NOT_FOUND)
 
     @action(detail=True, methods=['post'], permission_classes=[permissions.IsAuthenticated])
     def gestionar_participante(self, request, pk=None):
@@ -686,4 +687,4 @@ class ActividadViewSet(viewsets.ModelViewSet):
                     status=status.HTTP_200_OK
                 )
         except Actividad.DoesNotExist:
-            return Response({'detail': 'Partido no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Partido no encontrado.', 'actividad_no_encontrada', status.HTTP_404_NOT_FOUND)

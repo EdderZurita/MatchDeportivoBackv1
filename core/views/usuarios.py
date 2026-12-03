@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from ..errores import error_api
 from ..cuenta import NoSePuedeEliminar
 from ..cuenta import eliminar_cuenta as eliminar_cuenta_usuario
 from ..models import (
@@ -115,11 +116,11 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
                 usuario=usuario,
                 request=request,
             )
-            return Response({'detail': 'La contraseña no es correcta.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('La contraseña no es correcta.', 'password_incorrecta', status.HTTP_400_BAD_REQUEST)
         try:
             eliminar_cuenta_usuario(usuario, request)
         except NoSePuedeEliminar as exc:
-            return Response({'detail': exc.mensaje}, status=exc.estado)
+            return error_api(exc.mensaje, 'cuenta_no_eliminable', exc.estado)
         return Response({'detail': 'Tu cuenta fue eliminada.'}, status=status.HTTP_200_OK)
 
     @action(
@@ -141,9 +142,9 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
                 usuario=usuario,
                 request=request,
             )
-            return Response({'detail': 'La contraseña actual no es correcta.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('La contraseña actual no es correcta.', 'password_incorrecta', status.HTTP_400_BAD_REQUEST)
         if not nueva:
-            return Response({'detail': 'Escribe la nueva contraseña.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Escribe la nueva contraseña.', 'password_requerida', status.HTTP_400_BAD_REQUEST)
         if nueva == actual:
             return Response(
                 {'detail': 'La nueva contraseña debe ser distinta de la actual.'},
@@ -152,7 +153,7 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
         try:
             validate_password(nueva, user=usuario)
         except ErrorDeValidacion as exc:
-            return Response({'detail': ' '.join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api(' '.join(exc.messages), 'password_invalida', status.HTTP_400_BAD_REQUEST)
         usuario.set_password(nueva)
         usuario.save(update_fields=['password'])
         # Las demás sesiones (otros teléfonos, un token robado) dejan de poder renovarse.
@@ -180,7 +181,7 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
     def registrar_fcm(self, request):
         token = request.data.get('token')
         if not token:
-            return Response({'detail': 'Token FCM requerido.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Token FCM requerido.', 'token_requerido', status.HTTP_400_BAD_REQUEST)
 
         DispositivoFCM.objects.update_or_create(
             token=token,
