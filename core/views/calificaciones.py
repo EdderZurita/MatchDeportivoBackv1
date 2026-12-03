@@ -73,7 +73,7 @@ class ResenaActividadViewSet(viewsets.ModelViewSet):
         actividad = serializer.validated_data.get('actividad')
 
         # 1. Validar que la actividad ya haya concluido
-        es_finalizada = actividad.fecha_hora <= timezone.now() or actividad.estado == 'FINALIZADA'
+        es_finalizada = actividad.fin_efectivo <= timezone.now() or actividad.estado == 'FINALIZADA'
         if not es_finalizada:
             raise exceptions.ValidationError(
                 {'detail': 'Solo puedes evaluar la actividad una vez que el partido haya finalizado.'}
@@ -146,7 +146,7 @@ class CalificacionViewSet(viewsets.ModelViewSet):
         if evaluador == evaluado:
             raise exceptions.ValidationError({'detail': 'No puedes calificarte a ti mismo.'})
 
-        es_pasada = actividad.fecha_hora <= timezone.now() or actividad.estado == 'FINALIZADA'
+        es_pasada = actividad.fin_efectivo <= timezone.now() or actividad.estado == 'FINALIZADA'
         if not es_pasada:
             raise exceptions.ValidationError({'detail': 'Solo puedes calificar cuando el partido haya finalizado.'})
 
