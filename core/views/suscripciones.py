@@ -10,6 +10,7 @@ from rest_framework import permissions, status, viewsets
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..errores import error_api
 from ..flow_service import FlowService
 from ..models import (
     Suscripcion,
@@ -349,10 +350,10 @@ class CancelarSuscripcionView(APIView):
         try:
             sub = usuario.suscripcion
         except Suscripcion.DoesNotExist:
-            return Response({'detail': 'No tienes una suscripción activa.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('No tienes una suscripción activa.', 'sin_suscripcion', status.HTTP_404_NOT_FOUND)
 
         if sub.estado != 'ACTIVA':
-            return Response({'detail': 'No tienes una suscripción activa para cancelar.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('No tienes una suscripción activa para cancelar.', 'sin_suscripcion', status.HTTP_400_BAD_REQUEST)
 
         # RF-24: la cancelación rige al final del período ya pagado; hasta entonces
         # el usuario conserva Premium y Flow deja de cobrar desde el próximo ciclo.

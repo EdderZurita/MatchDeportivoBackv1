@@ -6,6 +6,7 @@ from rest_framework import exceptions, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..errores import error_api
 from ..models import (
     Amistad,
     Bloqueo,
@@ -89,14 +90,14 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
         username_destino = request.data.get('username', '').strip()
         if not username_destino:
-            return Response({'detail': 'Debes ingresar un nombre de usuario.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Debes ingresar un nombre de usuario.', 'usuario_requerido', status.HTTP_400_BAD_REQUEST)
 
         if username_destino.lower() == request.user.username.lower():
-            return Response({'detail': 'No puedes enviarte una solicitud a ti mismo.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('No puedes enviarte una solicitud a ti mismo.', 'solicitud_a_si_mismo', status.HTTP_400_BAD_REQUEST)
 
         destinatario = Usuario.objects.filter(username__iexact=username_destino).first()
         if not destinatario:
-            return Response({'detail': 'Usuario no encontrado.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Usuario no encontrado.', 'usuario_no_encontrado', status.HTTP_404_NOT_FOUND)
 
         relacion = Amistad.objects.filter(
             Q(solicitante=request.user, receptor=destinatario) |
@@ -105,8 +106,8 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
 
         if relacion:
             if relacion.estado == 'ACEPTADA':
-                return Response({'detail': 'Ya son amigos.'}, status=status.HTTP_400_BAD_REQUEST)
-            return Response({'detail': 'Ya existe una solicitud pendiente entre ustedes.'}, status=status.HTTP_400_BAD_REQUEST)
+                return error_api('Ya son amigos.', 'ya_son_amigos', status.HTTP_400_BAD_REQUEST)
+            return error_api('Ya existe una solicitud pendiente entre ustedes.', 'solicitud_pendiente', status.HTTP_400_BAD_REQUEST)
 
         Amistad.objects.create(solicitante=request.user, receptor=destinatario, estado='PENDIENTE')
 
@@ -159,7 +160,7 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         ).select_related('solicitante').first()
 
         if not solicitud:
-            return Response({'detail': 'Solicitud no encontrada o ya procesada.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('Solicitud no encontrada o ya procesada.', 'solicitud_no_encontrada', status.HTTP_404_NOT_FOUND)
 
         if accion == 'ACEPTAR':
             if not getattr(request.user, 'es_premium', False) and self._total_amigos(request.user) >= 5:
@@ -220,13 +221,13 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             )
             return Response({'detail': 'Solicitud rechazada.'}, status=status.HTTP_200_OK)
 
-        return Response({'detail': 'Acción inválida. Usa ACEPTAR o RECHAZAR.'}, status=status.HTTP_400_BAD_REQUEST)
+        return error_api('Acción inválida. Usa ACEPTAR o RECHAZAR.', 'accion_invalida', status.HTTP_400_BAD_REQUEST)
 
     @action(detail=False, methods=['post'], url_path='eliminar-amigo')
     def eliminar_amigo(self, request):
         amigo_id = request.data.get('amigo_id')
         if not amigo_id:
-            return Response({'detail': 'Debes especificar el ID del usuario.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Debes especificar el ID del usuario.', 'usuario_requerido', status.HTTP_400_BAD_REQUEST)
 
         relacion = Amistad.objects.filter(
             Q(solicitante=request.user, receptor_id=amigo_id) |
@@ -234,7 +235,7 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
         ).first()
 
         if not relacion:
-            return Response({'detail': 'No se encontró relación de amistad con este usuario.'}, status=status.HTTP_404_NOT_FOUND)
+            return error_api('No se encontró relación de amistad con este usuario.', 'amistad_no_encontrada', status.HTTP_404_NOT_FOUND)
 
         relacion.delete()
 
@@ -313,7 +314,7 @@ class BloqueoViewSet(viewsets.ModelViewSet):
     def desbloquear(self, request):
         bloqueado_id = request.data.get('bloqueado_id')
         if not bloqueado_id:
-            return Response({'detail': 'Falta bloqueado_id.'}, status=status.HTTP_400_BAD_REQUEST)
+            return error_api('Falta bloqueado_id.', 'usuario_requerido', status.HTTP_400_BAD_REQUEST)
 
         eliminados, _ = Bloqueo.objects.filter(
             bloqueador=request.user, bloqueado_id=bloqueado_id
@@ -330,4 +331,4 @@ class BloqueoViewSet(viewsets.ModelViewSet):
             )
             return Response({'detail': 'Usuario desbloqueado exitosamente.'}, status=status.HTTP_200_OK)
 
-        return Response({'detail': 'No se encontró el bloqueo.'}, status=status.HTTP_404_NOT_FOUND)
+        return error_api('No se encontró el bloqueo.', 'bloqueo_no_encontrado', status.HTTP_404_NOT_FOUND)

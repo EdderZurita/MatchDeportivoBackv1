@@ -12,8 +12,9 @@ import re
 
 from django.core.exceptions import PermissionDenied as PermisoDenegadoDjango
 from django.http import Http404
-from rest_framework import exceptions, fields, relations
+from rest_framework import exceptions, fields, relations, status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.response import Response
 from rest_framework.validators import UniqueValidator
 from rest_framework.views import exception_handler as manejador_de_drf
 from rest_framework_simplejwt.views import TokenObtainPairView
@@ -158,3 +159,8 @@ def manejador_de_errores(exc, context):
         datos['espera_segundos'] = int(math.ceil(exc.wait))
     respuesta.data = datos
     return respuesta
+
+
+def error_api(detalle, codigo, estado=status.HTTP_400_BAD_REQUEST):
+    """Respuesta de error armada a mano, con la misma forma que el resto: {"detail", "code"}."""
+    return Response({'detail': detalle, 'code': codigo}, status=estado)
