@@ -135,7 +135,7 @@ REST_FRAMEWORK = {
         'eliminar_cuenta': '5/hour',
         'cambiar_clave': '10/hour',
         # Por usuario (con sesión). Holgados: solo frenan el envío automatizado, no el uso normal.
-        'chat_enviar': '60/minute',
+        'chat_enviar': '30/minute',
         'reportar': '10/hour',
     },
 }
