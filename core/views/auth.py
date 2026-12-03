@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import urllib.error
 import urllib.request
 
 from django.contrib.auth.password_validation import validate_password
@@ -119,7 +120,10 @@ class SolicitarRecuperacionView(APIView):
                     usuario=usuario,
                     request=request
                 )
-            except Exception as e:
+            except urllib.error.HTTPError as e:
+                cuerpo = e.read().decode("utf-8", "replace")[:300]
+                logger.error("Brevo rechazó el correo de recuperación: HTTP %s %s", e.code, cuerpo)
+            except Exception:
                 logger.exception("Error al enviar correo por Brevo API")
 
         return Response({
