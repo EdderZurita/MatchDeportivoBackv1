@@ -5,6 +5,7 @@ from django.db.models import Q
 from rest_framework import exceptions, mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from ..errores import error_api
 from ..models import (
@@ -260,6 +261,13 @@ class ReporteViewSet(viewsets.ModelViewSet):
     serializer_class = ReporteSerializer
     permission_classes = [permissions.IsAuthenticated]
     http_method_names = ['get', 'post']
+
+    def get_throttles(self):
+        # El tope aplica solo al enviar reportes, no a verlos.
+        if self.action == 'create':
+            self.throttle_scope = 'reportar'
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     def get_queryset(self):
         user = self.request.user

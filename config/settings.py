@@ -134,6 +134,9 @@ REST_FRAMEWORK = {
         'otp_restablecer': '10/hour',
         'eliminar_cuenta': '5/hour',
         'cambiar_clave': '10/hour',
+        # Por usuario (con sesión). Holgados: solo frenan el envío automatizado, no el uso normal.
+        'chat_enviar': '60/minute',
+        'reportar': '10/hour',
     },
 }
 

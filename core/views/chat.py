@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import exceptions, permissions, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 
 from ..models import (
     Actividad,
@@ -52,6 +53,13 @@ class MensajeViewSet(viewsets.ModelViewSet):
     serializer_class = MensajeSerializer
     permission_classes = [permissions.IsAuthenticated]
     http_method_names = ['get', 'post', 'delete', 'head', 'options']
+
+    def get_throttles(self):
+        # El tope aplica solo al enviar mensajes: leer y refrescar el chat no cuenta.
+        if self.action == 'create':
+            self.throttle_scope = 'chat_enviar'
+            return [ScopedRateThrottle()]
+        return super().get_throttles()
 
     @staticmethod
     def _puede_participar_en_chat(user, actividad):
