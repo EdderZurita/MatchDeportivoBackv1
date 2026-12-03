@@ -1,6 +1,9 @@
 """Actividades e inscripciones (RF-8 a RF-15)."""
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from .usuarios import Usuario
 
@@ -9,6 +12,8 @@ from .usuarios import Usuario
 # ==========================================
 # El organizador juega su propio partido: ocupa 1 de los `cupos_totales`.
 CUPOS_DEL_ORGANIZADOR = 1
+# Horas después del partido en que el chat grupal sigue abierto; luego queda solo de lectura.
+VENTANA_CHAT_HORAS = 24
 
 
 class Actividad(models.Model):
@@ -64,6 +69,18 @@ class Actividad(models.Model):
 
     def __str__(self):
         return f"{self.titulo} - {self.get_deporte_display()} ({self.fecha_hora.strftime('%d/%m %H:%M')})"
+
+    @property
+    def chat_cierra_en(self):
+        """Hasta cuándo se puede escribir en el chat: VENTANA_CHAT_HORAS después del partido."""
+        return self.fecha_hora + timedelta(hours=VENTANA_CHAT_HORAS)
+
+    @property
+    def chat_abierto(self):
+        """El chat se cierra (solo lectura) al cancelar la actividad o pasada la ventana tras el partido."""
+        if self.estado == 'CANCELADA':
+            return False
+        return timezone.now() <= self.chat_cierra_en
 
     @property
     def cupos_disponibles(self):

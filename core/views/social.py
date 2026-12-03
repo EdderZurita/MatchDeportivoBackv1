@@ -84,7 +84,8 @@ class AmistadViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.
             return Response(
                 {
                     'detail': 'Has alcanzado el límite de 5 amigos del Plan Gratuito. '
-                              'Actualiza a MatchDeportivo Premium para agregar amigos ilimitados.'
+                              'Actualiza a MatchDeportivo Premium para agregar amigos ilimitados.',
+                    'code': 'limite_amigos',
                 },
                 status=status.HTTP_403_FORBIDDEN
             )
