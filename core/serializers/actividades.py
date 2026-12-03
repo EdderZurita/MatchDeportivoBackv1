@@ -15,6 +15,8 @@ class ActividadSerializer(serializers.ModelSerializer):
     organizador_es_premium = serializers.BooleanField(source='organizador.es_premium', read_only=True)
     deporte_display = serializers.ReadOnlyField(source='get_deporte_display')
     cupos_disponibles = serializers.ReadOnlyField()
+    chat_abierto = serializers.ReadOnlyField()
+    chat_cierra_en = serializers.ReadOnlyField()
     resenas_total = serializers.SerializerMethodField()
     resenas_promedio = serializers.SerializerMethodField()
 

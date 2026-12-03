@@ -29,6 +29,13 @@ from ._comun import push_al_confirmar
 logger = logging.getLogger(__name__)
 
 
+class ChatCerrado(exceptions.APIException):
+    """El chat de la actividad pasó a solo lectura (se canceló o terminó la ventana tras el partido)."""
+    status_code = 403
+    default_detail = 'El chat de esta actividad está cerrado: solo puedes leer el historial.'
+    default_code = 'chat_cerrado'
+
+
 # ==========================================
 # 5. MENSAJERÍA Y CHAT GRUPAL (RF-16)
 # ==========================================
@@ -157,6 +164,8 @@ class MensajeViewSet(viewsets.ModelViewSet):
         if actividad:
             if not self._puede_participar_en_chat(user, actividad):
                 raise exceptions.PermissionDenied('Solo los participantes confirmados pueden escribir en este chat.')
+            if not actividad.chat_abierto:
+                raise ChatCerrado()
             return
         if receptor.id == user.id:
             raise exceptions.ValidationError({'detail': 'No puedes enviarte mensajes a ti mismo.'})
