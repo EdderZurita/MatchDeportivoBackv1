@@ -194,12 +194,14 @@ TIME_ZONE = 'America/Santiago'
 USE_I18N = True
 USE_TZ = True
 
-# Seguridad CSRF para panel administrativo en Render
-CSRF_TRUSTED_ORIGINS = [
-    'https://*.onrender.com',
-    'http://localhost:8000',
-    'http://127.0.0.1:8000',
-]
+# Seguridad CSRF para el panel administrativo.
+# Solo el host propio del servicio (Render lo informa) y, en DEBUG, localhost.
+# Extras: lista separada por comas en CSRF_TRUSTED_ORIGINS (con https://).
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
+if _render_host:
+    CSRF_TRUSTED_ORIGINS.append(f'https://{_render_host}')
+if DEBUG:
+    CSRF_TRUSTED_ORIGINS += ['http://localhost:8000', 'http://127.0.0.1:8000']
 
 # Servidor de archivos estáticos optimizado con WhiteNoise
 STORAGES = {
